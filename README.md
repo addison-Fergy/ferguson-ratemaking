@@ -23,6 +23,16 @@ credentialed pricing actuary before a customer relies on it.
 | `audit` | `Selection` (judgment value + source + rationale), `Step` (audit trail line) | |
 | `rounding` | half-up rounding that matches exhibits and Excel | |
 
+## See it work
+
+```
+pip install -e .
+python examples/appendix_a_auto.py
+```
+
+Prints the textbook's Appendix A auto indication, row by row, ending at -6.2%.
+Selections are marked in the script; change one and rerun.
+
 ## Run the tests
 
 ```
