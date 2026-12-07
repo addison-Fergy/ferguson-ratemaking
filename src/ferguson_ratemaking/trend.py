@@ -22,6 +22,16 @@ class TrendFit:
     r_squared: float
     kind: str
 
+    def fitted(self, t: float) -> float:
+        """Fitted value at period index t (0 = first point used in the fit).
+
+        Use t beyond the last point to project, e.g. the AIY projection in
+        W&M Appendix B.
+        """
+        if self.kind == "exponential":
+            return math.exp(self.intercept + self.slope * t)
+        return self.intercept + self.slope * t
+
 
 def _least_squares(xs: Sequence[float], ys: Sequence[float]) -> tuple[float, float, float]:
     n = len(xs)

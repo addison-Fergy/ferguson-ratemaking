@@ -40,11 +40,31 @@ pip install -e ".[dev]"
 pytest
 ```
 
-48 tests. `tests/golden/` rebuilds textbook tables from their printed inputs
-and checks the printed outputs, including the full Appendix A auto
-indication (-6.2%). `tests/test_unit_properties.py` checks invariants, for
-example that the parallelogram method equals extension of exposures on a
-uniformly written book.
+83 tests. `tests/golden/` rebuilds textbook tables from their printed inputs
+and checks the printed outputs:
+
+| Worked example (W&M 5th ed.) | Line | Result |
+|---|---|---|
+| Appendix A | Personal auto | Exact, indication -6.2% |
+| Appendix B | Homeowners (pure premium) | Exact, indicated base rate $850.76 |
+| Appendix C | Medical malpractice (BF, credibility) | Exact, credibility-weighted 41.6% |
+| Appendix D | Workers comp (loss cost filing) | Exact, industry +10.8%, company +7.5% |
+| Appendix E | Rating factor relativities | Within 0.1% (one class +1.2% vs printed +1.1%) |
+| Mack (1993) RAA triangle | General liability reserving | Exact, total IBNR 52,135 |
+
+Textbook exhibits compute from *displayed* (rounded) intermediates, so the
+tests pass `decimals=` where an exhibit rounds. With full precision the
+answers move by a few cents or a tenth of a point.
+
+`tests/test_unit_properties.py` checks invariants, for example that the
+parallelogram method equals extension of exposures on a uniformly written book.
+
+`scripts/crosscheck_public_triangles.py` (optional, needs `chainladder`)
+compares the chain ladder against the independent `chainladder` package on
+758 CAS Schedule P triangles (exact agreement) and backtests one year of
+development: predicting the hidden 1997 diagonal from 1988-1996 data lands
+within 5% for about 95% of private passenger auto companies and about half
+of other liability companies.
 
 ## Rules this codebase follows
 

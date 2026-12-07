@@ -30,6 +30,8 @@ class Triangle:
     def latest(self, origin: int) -> tuple[int, float]:
         """(age, value) on the latest diagonal for an origin."""
         vals = self.rows[origin]
+        if not vals:
+            raise ValueError(f"origin {origin} has no observed values")
         return self.ages[len(vals) - 1], vals[-1]
 
     def link_ratios(self) -> dict[int, list[float | None]]:
@@ -113,15 +115,19 @@ def average_table(tri: Triangle, latest_ns: Sequence[int | None] = (None, 3, 4))
     return out
 
 
-def age_to_ultimate(selected_age_to_age: Sequence[float], tail: float = 1.0) -> list[float]:
+def age_to_ultimate(
+    selected_age_to_age: Sequence[float], tail: float = 1.0, decimals: int | None = None
+) -> list[float]:
     """Cumulative development factors (CDFs): product of selected factors from each age through the tail.
 
     ``selected_age_to_age[j]`` develops age j to age j+1. Returns one CDF per
     age, len(selected) + 1 values, the last being the tail itself.
+    ``decimals`` rounds each cumulative product before the next multiplication,
+    as exhibits do (W&M Appendix B: 1.0362 x 1.0186 = 1.0555, not 1.0554).
     """
-    cdfs = [tail]
+    cdfs = [maybe_round(tail, decimals)]
     for f in reversed(selected_age_to_age):
-        cdfs.append(cdfs[-1] * f)
+        cdfs.append(maybe_round(cdfs[-1] * f, decimals))
     return list(reversed(cdfs))
 
 
@@ -148,6 +154,11 @@ def chain_ladder_ultimates(tri: Triangle, cdfs: Sequence[float]) -> list[Ultimat
     return rows
 
 
-def bornhuetter_ferguson_ultimate(reported: float, expected_ultimate: float, cdf: float) -> float:
-    """Reported + expected unreported: reported + expected x (1 - 1/CDF)."""
-    return reported + expected_ultimate * (1.0 - 1.0 / cdf)
+def bornhuetter_ferguson_ultimate(
+    reported: float, expected_ultimate: float, cdf: float, decimals: int | None = None
+) -> float:
+    """Reported + expected unreported: reported + expected x (1 - 1/CDF).
+
+    ``decimals`` rounds the percent unreported, as exhibits do (W&M App. C: 47.9%, i.e. 3).
+    """
+    return reported + expected_ultimate * maybe_round(1.0 - 1.0 / cdf, decimals)
