@@ -40,7 +40,7 @@ pip install -e ".[dev]"
 pytest
 ```
 
-83 tests. `tests/golden/` rebuilds textbook tables from their printed inputs
+94 tests. `tests/golden/` rebuilds textbook tables from their printed inputs
 and checks the printed outputs:
 
 | Worked example (W&M 5th ed.) | Line | Result |
@@ -51,6 +51,10 @@ and checks the printed outputs:
 | Appendix D | Workers comp (loss cost filing) | Exact, industry +10.8%, company +7.5% |
 | Appendix E | Rating factor relativities | Within 0.1% (one class +1.2% vs printed +1.1%) |
 | Mack (1993) RAA triangle | General liability reserving | Exact, total IBNR 52,135 |
+| Real filing: Assurant Choice Homeowners, CA (SERFF ASPX-132197145) | Homeowners, CA prior approval | Trend, development, cat, credibility exact; on-level within 0.0002; CA max/min permitted premium within 0.03% |
+
+`california.py` implements the 10 CCR §2644 prior approval formula (max/min permitted
+earned premium, investment income and profit factors, credibility complement).
 
 Textbook exhibits compute from *displayed* (rounded) intermediates, so the
 tests pass `decimals=` where an exhibit rounds. With full precision the
