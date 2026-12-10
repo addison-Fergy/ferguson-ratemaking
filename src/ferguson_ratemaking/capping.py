@@ -59,6 +59,8 @@ class CappedLevels:
     relativity_adjustment: tuple[float, ...]  # factor applied to each level's selected relativity
     final_relativities: tuple[float, ...]
     final_offbalance: float  # original off-balance x base adjustment
+    final_change: tuple[float, ...]  # total change by level after capping
+    over_cap_after: tuple[int, ...]  # levels the rebalancing pushed over the cap (W&M's one pass can)
 
 
 def cap_level_change(
@@ -85,7 +87,7 @@ def cap_level_change(
     over = [i for i in range(n) if lc.total_change[i] > cap + 1e-12]
     shortfall = sum(premium[i] * (lc.total_change[i] - cap) for i in over)
     if not over:
-        return CappedLevels(lc, 0.0, 1.0, (1.0,) * n, tuple(selected), lc.offbalance)
+        return CappedLevels(lc, 0.0, 1.0, (1.0,) * n, tuple(selected), lc.offbalance, lc.total_change, ())
     if base_index in over:
         if len(over) > 1:
             raise ValueError("base and non-base levels both over the cap; use capped_changes_exact")
@@ -100,7 +102,12 @@ def cap_level_change(
         capped_rel = {i: (1 + cap) / (lc.offbalance * (1 + o)) * current[i] for i in over}
         adj = tuple((capped_rel[i] / base_adj) / selected[i] if i in over else 1.0 for i in range(n))
     final = tuple(s * a for s, a in zip(selected, adj))
-    return CappedLevels(lc, shortfall, base_adj, adj, final, lc.offbalance * base_adj)
+    fob = lc.offbalance * base_adj
+    change = tuple((f / c) * fob * (1 + o) - 1 for f, c in zip(final, current))
+    if base_index in over:
+        change = tuple(cap if i == base_index else ch for i, ch in enumerate(change))
+    after = tuple(i for i, ch in enumerate(change) if ch > cap + 1e-9)
+    return CappedLevels(lc, shortfall, base_adj, adj, final, fob, change, after)
 
 
 def capped_changes_exact(

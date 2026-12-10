@@ -144,11 +144,28 @@ def solve_base_rate(
     k1 = (target_total - additive) / variable if variable else 1.0
     k0, f0 = 1.0, t0 - target_total
     it = 0
-    for it in range(1, max_iter + 1):
+    for it in range(1, max_iter + 1):  # secant: exact in one step when premium is linear in k
         f1 = total(k1) - target_total
-        if abs(f1) <= tolerance or f1 == f0:
+        if abs(f1) <= tolerance or f1 == f0 or k1 <= 0:
             break
         k0, k1, f0 = k1, k1 - f1 * (k1 - k0) / (f1 - f0), f1
+    if k1 <= 0 or abs(total(k1) - target_total) > tolerance:
+        # Rounding and minimums make the total a step function of k, which can stall
+        # the secant. Total is nondecreasing in k, so bracket and bisect.
+        lo, hi = 1e-9, max(k1, 1.0) if k1 > 0 else 1.0
+        while total(hi) < target_total:
+            hi *= 2
+        best = min((lo, hi), key=lambda k: abs(total(k) - target_total))
+        for _ in range(200):
+            it += 1
+            mid = (lo + hi) / 2
+            fm = total(mid) - target_total
+            if abs(fm) < abs(total(best) - target_total):
+                best = mid
+            if abs(fm) <= tolerance or hi - lo < 1e-15:
+                break
+            lo, hi = (mid, hi) if fm < 0 else (lo, mid)
+        k1 = best
     plan = proposed.scale_base(k1, base_decimals)
     return k1, plan, it
 

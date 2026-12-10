@@ -15,3 +15,15 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
       - run: pytest -q
+  crosscheck:
+    # GLM cross-checks against statsmodels and glum, and the workbook
+    # recalculated by LibreOffice. Slower, so one Python version.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc
+      - run: pip install -e ".[dev,crosscheck]"
+      - run: HYPOTHESIS_EXAMPLES=1000 pytest -q -rs

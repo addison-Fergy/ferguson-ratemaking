@@ -29,6 +29,7 @@ credentialed pricing actuary before a customer relies on it.
 | `limits` | limited average severity, ILFs from uncensored and censored (layered) data and fitted curves, loss elimination ratios (ground-up and net), excess-layer complements, ITV rates, coinsurance | ch. 11-12 |
 | `commercial` | premium discount, loss constant, ISO-style and NCCI split experience mods, schedule rating with category ranges, large deductible premium | ch. 11, 15 |
 | `bureau` | loss cost multiplier, rate from loss cost, company rate change from bureau change and deviation, competitor-based adjustments | ch. 14, App. D |
+| `exhibit_checks` | arithmetic checks on a filing's own exhibits: column totals, dislocation table bands, averages and percent changes (the checks a regulator's objection letter makes) | |
 | `audit` | `Selection` (judgment value + source + rationale), `Step` (audit trail line) | |
 | `rounding` | half-up rounding that matches exhibits and Excel | |
 
@@ -45,11 +46,11 @@ Selections are marked in the script; change one and rerun.
 ## Run the tests
 
 ```
-pip install -e ".[dev]"
+pip install -e ".[dev]"            # add ,crosscheck for the GLM and spreadsheet cross-checks
 pytest
 ```
 
-147 tests. `tests/golden/` rebuilds textbook tables from their printed inputs
+168 tests (the cross-checks skip without their extras). `tests/golden/` rebuilds textbook tables from their printed inputs
 and checks the printed outputs:
 
 | Worked example (W&M 5th ed.) | Line | Result |
@@ -68,6 +69,8 @@ and checks the printed outputs:
 | Ch. 14 (Tables 14.2-14.13) | Base rate, off-balance, capping | Exact ($218.07, $217.96, $217.85; caps 0.8489 and 0.6716 / 1.0850). 7 of 36 printed rows in Table 14.4 are inconsistent with the table's own formula; the average and base rate are not affected |
 | Ch. 11, 15 | Premium discount, loss constant, experience mods, large deductible | Exact (ISO +10.7%, NCCI 1.051, $308,824) |
 | Real filing: Occidental Fire & Casualty, NY homeowners (SERFF OCCD-133806017) | Territory loss ratio relativities (Exhibit EXP-5) and sample policy changes | Loss ratios and credibility exact (standard pinned to 31,500 exposures); adjusted LRs within 0.2 pts; indicated relativities within 0.01 |
+| Real filing: California Capital, CA farmowners (SERFF CIGI-132522316) | Rate distribution by territory (Ex. 14), customer dislocation (Ex. 20) | Bands, counts, premiums and +5.0% exact through `dislocation`; Ex. 14 ties; `exhibit_checks` flags the 7 Ex. 20 rows (and total row) whose average columns do not equal premium / count |
+| ISO Commercial Lines Manual Rule 6 example (printed in a Swiss Re CA commercial auto filing) | Experience rating with MSL, detrend, EER, LDF | Exact: subject loss cost $260,229, includable $274,300, AER 1.160, +7.2% debit |
 
 `california.py` implements the 10 CCR §2644 prior approval formula (max/min permitted
 earned premium, investment income and profit factors, credibility complement).
@@ -78,6 +81,25 @@ answers move by a few cents or a tenth of a point.
 
 `tests/test_unit_properties.py` checks invariants, for example that the
 parallelogram method equals extension of exposures on a uniformly written book.
+
+Independent checks of the factor math:
+
+* `tests/test_factor_hypothesis.py` (Hypothesis) generates random rating plans
+  and books and checks properties that must always hold: the exact re-rate
+  off-balance identity, base rate solve round trip, rater monotonicity, GLM
+  rebasing invariance, caps never exceeded, minimum bias balance, transition
+  compounding, dislocation partitions the book, LAS/LER shapes. Set
+  `HYPOTHESIS_EXAMPLES` for more cases (CI's crosscheck job runs 1,000). It
+  found two real issues, now handled: W&M's one-pass capping can push an
+  uncapped level over the cap (`CappedLevels.over_cap_after` flags it; use
+  `capped_changes_exact`), and the base rate secant solve can stall on the
+  rounding step function (it now falls back to bisection).
+* `tests/test_glm_crosscheck.py` fits a 30,000-policy Poisson book with
+  statsmodels and glum: the two agree, `glm` import + rebasing reproduces
+  their predictions to 1e-10, and `minimum_bias` equals the GLM to 1e-7.
+* `tests/test_spreadsheet_crosscheck.py` builds `docs/factor_crosscheck.xlsx`
+  (`scripts/build_crosscheck_workbook.py`) with plain Excel formulas, has
+  LibreOffice recalculate it, and compares every value to the engine.
 
 `scripts/crosscheck_public_triangles.py` (optional, needs `chainladder`)
 compares the chain ladder against the independent `chainladder` package on
