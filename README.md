@@ -1,8 +1,9 @@
 # ferguson-ratemaking (v0.1, starter)
 
-Deterministic implementations of the calculations in a P&C overall rate level
-indication, following *Basic Ratemaking*, 5th ed. (Werner & Modlin, CAS 2016).
-Pure Python, no runtime dependencies.
+Deterministic implementations of the calculations in a P&C rate filing (the
+overall indication and the rating factors behind it), following *Basic
+Ratemaking*, 5th ed. (Werner & Modlin, CAS 2016). Pure Python, no runtime
+dependencies.
 
 **Status: pre-actuarial-review.** Every function should be checked by a
 credentialed pricing actuary before a customer relies on it.
@@ -20,6 +21,15 @@ credentialed pricing actuary before a customer relies on it.
 | `indication` | loss ratio method (full exhibit), pure premium method | ch. 8 |
 | `credibility` | classical standard, square-root rule, Buhlmann, trended present rates complement | ch. 12 |
 | `implementation` | average differential change, offbalance, proposed base rate, minimum premium offset | ch. 14 |
+| `rating_plan` | rating plan as data (base rates, factor tables, interpolated tables, discounts, schedule rating, additive charges, minimums, per-step rounding), rater, tie-out check (99% within $1, total within 0.1%) | ch. 2, 14 |
+| `base_rate` | expense fee, base rate with and without differential changes, extension of exposures, approximated average differential, exact re-rate off-balance on the in-force book (honors minimums and rounding), average-factor fallback | ch. 14 |
+| `classification` | one-way pure premium and loss ratio (with and without credibility), adjusted pure premium, normalization, minimum bias (balance principle, multiplicative or additive), sequential analysis, filing-style territory loss ratio indications | ch. 9-10, App. E |
+| `glm` | GLM import: log-link coefficients to relativities, rebasing to a base level with intercept shift, base loss cost, +/- 2 SE bands, continuous variates, frequency x severity and peril combination, credibility blend. No fitting. | ch. 10 |
+| `capping` | change by level with off-balance, W&M capping (base and non-base levels), exact multi-segment caps and floors, premium transition rule, rate impact (dislocation) distribution, sample-policy re-rate | ch. 13-14 |
+| `limits` | limited average severity, ILFs from uncensored and censored (layered) data and fitted curves, loss elimination ratios (ground-up and net), excess-layer complements, ITV rates, coinsurance | ch. 11-12 |
+| `commercial` | premium discount, loss constant, ISO-style and NCCI split experience mods, schedule rating with category ranges, large deductible premium | ch. 11, 15 |
+| `bureau` | loss cost multiplier, rate from loss cost, company rate change from bureau change and deviation, competitor-based adjustments | ch. 14, App. D |
+| `exhibit_checks` | arithmetic checks on a filing's own exhibits: column totals, dislocation table bands, averages and percent changes (the checks a regulator's objection letter makes) | |
 | `audit` | `Selection` (judgment value + source + rationale), `Step` (audit trail line) | |
 | `rounding` | half-up rounding that matches exhibits and Excel | |
 
@@ -36,11 +46,11 @@ Selections are marked in the script; change one and rerun.
 ## Run the tests
 
 ```
-pip install -e ".[dev]"
+pip install -e ".[dev]"            # add ,crosscheck for the GLM and spreadsheet cross-checks
 pytest
 ```
 
-94 tests. `tests/golden/` rebuilds textbook tables from their printed inputs
+168 tests (the cross-checks skip without their extras). `tests/golden/` rebuilds textbook tables from their printed inputs
 and checks the printed outputs:
 
 | Worked example (W&M 5th ed.) | Line | Result |
@@ -52,6 +62,15 @@ and checks the printed outputs:
 | Appendix E | Rating factor relativities | Within 0.1% (one class +1.2% vs printed +1.1%) |
 | Mack (1993) RAA triangle | General liability reserving | Exact, total IBNR 52,135 |
 | Real filing: Assurant Choice Homeowners, CA (SERFF ASPX-132197145) | Homeowners, CA prior approval | Trend, development, cat, credibility exact; on-level within 0.0002; CA max/min permitted premium within 0.03% |
+| Ch. 2 rating manuals | Homeowners, med mal, workers comp | Exact: $501, $282, $5,782 through the rater |
+| Ch. 9 (Tables 9.9-9.14) | Territory relativities | Exact: pure premium, loss ratio, adjusted pure premium |
+| Ch. 10 minimum bias | Gender x territory | Exact first iteration; converged answer equals a Poisson GLM fitted independently (statsmodels) |
+| Ch. 11-12 | ILFs, deductibles, excess layers, ITV, coinsurance | Exact (LAS 77,046 / 121,621 / 136,834; LER 0.135, 0.107; complements 400,000 / 428,571 / 26,655) |
+| Ch. 14 (Tables 14.2-14.13) | Base rate, off-balance, capping | Exact ($218.07, $217.96, $217.85; caps 0.8489 and 0.6716 / 1.0850). 7 of 36 printed rows in Table 14.4 are inconsistent with the table's own formula; the average and base rate are not affected |
+| Ch. 11, 15 | Premium discount, loss constant, experience mods, large deductible | Exact (ISO +10.7%, NCCI 1.051, $308,824) |
+| Real filing: Occidental Fire & Casualty, NY homeowners (SERFF OCCD-133806017) | Territory loss ratio relativities (Exhibit EXP-5) and sample policy changes | Loss ratios and credibility exact (standard pinned to 31,500 exposures); adjusted LRs within 0.2 pts; indicated relativities within 0.01 |
+| Real filing: California Capital, CA farmowners (SERFF CIGI-132522316) | Rate distribution by territory (Ex. 14), customer dislocation (Ex. 20) | Bands, counts, premiums and +5.0% exact through `dislocation`; Ex. 14 ties; `exhibit_checks` flags the 7 Ex. 20 rows (and total row) whose average columns do not equal premium / count |
+| ISO Commercial Lines Manual Rule 6 example (printed in a Swiss Re CA commercial auto filing) | Experience rating with MSL, detrend, EER, LDF | Exact: subject loss cost $260,229, includable $274,300, AER 1.160, +7.2% debit |
 
 `california.py` implements the 10 CCR §2644 prior approval formula (max/min permitted
 earned premium, investment income and profit factors, credibility complement).
@@ -62,6 +81,25 @@ answers move by a few cents or a tenth of a point.
 
 `tests/test_unit_properties.py` checks invariants, for example that the
 parallelogram method equals extension of exposures on a uniformly written book.
+
+Independent checks of the factor math:
+
+* `tests/test_factor_hypothesis.py` (Hypothesis) generates random rating plans
+  and books and checks properties that must always hold: the exact re-rate
+  off-balance identity, base rate solve round trip, rater monotonicity, GLM
+  rebasing invariance, caps never exceeded, minimum bias balance, transition
+  compounding, dislocation partitions the book, LAS/LER shapes. Set
+  `HYPOTHESIS_EXAMPLES` for more cases (CI's crosscheck job runs 1,000). It
+  found two real issues, now handled: W&M's one-pass capping can push an
+  uncapped level over the cap (`CappedLevels.over_cap_after` flags it; use
+  `capped_changes_exact`), and the base rate secant solve can stall on the
+  rounding step function (it now falls back to bisection).
+* `tests/test_glm_crosscheck.py` fits a 30,000-policy Poisson book with
+  statsmodels and glum: the two agree, `glm` import + rebasing reproduces
+  their predictions to 1e-10, and `minimum_bias` equals the GLM to 1e-7.
+* `tests/test_spreadsheet_crosscheck.py` builds `docs/factor_crosscheck.xlsx`
+  (`scripts/build_crosscheck_workbook.py`) with plain Excel formulas, has
+  LibreOffice recalculate it, and compares every value to the engine.
 
 `scripts/crosscheck_public_triangles.py` (optional, needs `chainladder`)
 compares the chain ladder against the independent `chainladder` package on
@@ -94,6 +132,38 @@ of other liability companies.
 
 These are exactly the differences a regulator or customer will notice when
 Ferguson replicates a filing, so they are encoded as explicit conventions.
+
+## Where Werner & Modlin is not enough
+
+W&M is the right base for the formulas above, but it is an exam text with
+toy examples. What a carrier's filing needs beyond it:
+
+- **GLMs.** W&M explains why to use them but has no numeric example, and
+  says offsets, weights, distribution choice (Tweedie), aliasing and
+  rebasing are out of scope. Source: CAS Monograph 5, *Generalized Linear
+  Models for Insurance Rating* (Goldburd, Khare, Tevet, Guller), and the
+  *Practitioner's Guide to GLMs* (Anderson et al.). `glm` follows them.
+- **Minimum bias variants.** Only the multiplicative balance principle is
+  worked. Feldblum & Brosius (2002) covers the rest.
+- **Territory ratemaking.** Ch. 11 is descriptive (spatial smoothing,
+  clustering); no method is specified, so nothing is codified yet.
+- **ILF details.** Risk loads, compound and split limits, and ISO's mixed
+  exponential method (Palmer 2006) are out of W&M's scope.
+- **Real rating algorithms.** Per-coverage base rates, household and
+  multi-car composites, driver-to-vehicle assignment, vehicle symbols and
+  manual rounding rules come from carrier manuals and filings, not the text.
+  The rater handles the structures; each carrier's plan is data.
+- **Policy-level capping and dislocation.** W&M caps one variable at a time
+  and shows a transition rule; it does not show the off-balance of a
+  per-policy transition or how filings display rate impact. Those follow
+  filing practice (Occidental, Auto Club KY seed filings).
+- **Regulation.** State rating rules (for example California's sequential
+  analysis for auto), prohibited variables, the NAIC predictive model white
+  paper review checklist, capping and notice rules. W&M points to them but
+  does not contain them.
+- **Bureau programs.** ISO and NCCI loss cost multiplier forms, expense
+  constants and the actual experience rating plan tables (split point,
+  ballast, weights) come from the bureau manuals.
 
 ## Adding a calculation
 
