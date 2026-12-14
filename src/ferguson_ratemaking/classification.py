@@ -199,6 +199,56 @@ def normalize_to_average(relativities: Sequence[float], weights: Sequence[float]
 # ---- Minimum bias and sequential analysis (W&M ch. 10) -------------------------
 
 @dataclass(frozen=True)
+class SequentialStep:
+    """One rating factor in a sequential (one-at-a-time) analysis, as in a CDI
+    class plan Exhibit 4: each factor's indication is measured against the pure
+    premium already explained by the factors analyzed before it."""
+    distribution: tuple[float, ...]
+    average_loss: tuple[float, ...]
+    indicated: tuple[float, ...]  # actual / expected pure premium
+    credibility: tuple[float, ...]
+    balanced_current: tuple[float, ...]  # complement
+    credibility_weighted: tuple[float, ...]
+    average_current: float
+    average_proposed: float
+    balanced_proposed: tuple[float, ...]
+
+    @property
+    def offbalance(self) -> float:
+        """Premium change from the factor alone, on these weights (W&M Table 14.8 fallback)."""
+        return self.average_proposed / self.average_current
+
+
+def sequential_step(
+    exposures: Sequence[float],
+    losses: Sequence[float],
+    expected_pure_premium: Sequence[float],
+    current: Sequence[float],
+    proposed: Sequence[float],
+    full_credibility_exposures: float | Selection,
+) -> SequentialStep:
+    """Indicated relativity = (losses / exposure) / pure premium expected from the
+    factors already in the sequence; Z = min(1, sqrt(exposure / full standard));
+    complement = current relativity balanced to an exposure-weighted average of
+    1; proposed relativities are balanced the same way.
+
+    Exposure weighting is what CDI class plan exhibits use; W&M's revenue-neutral
+    off-balance would weight by premium at current rates (see
+    ``relativity_change_with_offbalance``).
+    """
+    total = sum(exposures)
+    dist = tuple(e / total for e in exposures)
+    avg_loss = tuple(l / e if e else 0.0 for l, e in zip(losses, exposures))
+    ind = tuple(a / p if p else 0.0 for a, p in zip(avg_loss, expected_pure_premium))
+    z = tuple(square_root_credibility(e, full_credibility_exposures) for e in exposures)
+    cur_avg, prop_avg = weighted_average(current, exposures), weighted_average(proposed, exposures)
+    bal_cur = tuple(c / cur_avg for c in current)
+    cw = tuple(zi * i + (1 - zi) * b for zi, i, b in zip(z, ind, bal_cur))
+    return SequentialStep(dist, avg_loss, ind, z, bal_cur, cw, cur_avg, prop_avg,
+                          tuple(p / prop_avg for p in proposed))
+
+
+@dataclass(frozen=True)
 class MinimumBias:
     relativities: tuple[tuple[float, ...], ...]  # by variable, normalized to base levels
     base_value: float  # base loss cost after normalization

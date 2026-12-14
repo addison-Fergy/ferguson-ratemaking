@@ -153,3 +153,69 @@ def permitted_range(
         permitted_earned_premium(losses_and_dcce, fixed, ancillary_income, dmax),
         permitted_earned_premium(losses_and_dcce, fixed, ancillary_income, dmin),
     )
+
+
+# ---- Class plans: rating factor weights (10 CCR §2632.5-2632.8) ----------------
+
+def factor_weight_by_level(
+    relativities: Sequence[float], exposures: Sequence[float], base_rate: float, *, additive: bool = False
+) -> list[float]:
+    """§2632.8(c): |Ri - R| x Ei x B for each level of one rating factor.
+
+    Ri are the relativities balanced to an exposure-weighted average of 1 (0 for
+    additive factors), Ei the level's share of exposure, B the coverage base rate.
+    The CDI "Proxy Weighting Calculation" form (class plan Exhibit 7) prints
+    exactly these columns.
+    """
+    total = sum(exposures)
+    shares = [e / total for e in exposures]
+    avg = sum(r * s for r, s in zip(relativities, shares))
+    if additive:
+        balanced, target = [r - avg for r in relativities], 0.0
+    else:
+        balanced, target = [r / avg for r in relativities], 1.0
+    return [abs(r - target) * s * base_rate for r, s in zip(balanced, shares)]
+
+
+def factor_weight(
+    relativities: Sequence[float], exposures: Sequence[float], base_rate: float, *, additive: bool = False
+) -> float:
+    """§2632.8(c): weight of rating factor j = sum over levels of |Ri - R| x Ei x B."""
+    return sum(factor_weight_by_level(relativities, exposures, base_rate, additive=additive))
+
+
+MANDATORY_FACTORS = ("driving safety record", "miles driven", "years of driving experience")
+
+
+def factor_order_violations(
+    mandatory: Sequence[float], optional: dict[str, float]
+) -> list[str]:
+    """§2632.8(d): weights must run driving safety record > annual miles >
+    years of driving experience > every optional factor.
+
+    ``mandatory`` is the three weights in that order (the driving safety record
+    weight includes the good driver discount, as on the CDI Exhibit 7 form).
+    Returns a description of each pair out of order; an empty list means the
+    plan complies. (The regulation's correction procedure for a plan that fails
+    is not implemented.)
+    """
+    out = []
+    names = MANDATORY_FACTORS
+    for i in range(len(names) - 1):
+        if not mandatory[i] > mandatory[i + 1]:
+            out.append(f"{names[i]} ({mandatory[i]}) must outweigh {names[i + 1]} ({mandatory[i + 1]})")
+    for name, w in optional.items():
+        if not w < mandatory[2]:
+            out.append(f"optional factor {name} ({w}) must weigh less than {names[2]} ({mandatory[2]})")
+    return out
+
+
+def good_driver_relativities(share_qualifying: float, discount: float = 0.20) -> tuple[float, float]:
+    """Insurance Code §1861.02(b)(2) / §1861.025: good drivers pay at least 20% less.
+
+    Returns (non-good-driver, good-driver) relativities balanced to an average of
+    1 over a book where ``share_qualifying`` of exposure qualifies:
+    1 / (1 - d x) and (1 - d) / (1 - d x).
+    """
+    base = 1.0 / (1.0 - discount * share_qualifying)
+    return base, (1.0 - discount) * base
