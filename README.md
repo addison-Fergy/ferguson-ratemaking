@@ -23,7 +23,7 @@ credentialed pricing actuary before a customer relies on it.
 | `implementation` | average differential change, offbalance, proposed base rate, minimum premium offset | ch. 14 |
 | `rating_plan` | rating plan as data (base rates, factor tables, interpolated tables, discounts, schedule rating, additive charges, minimums, per-step rounding), rater, tie-out check (99% within $1, total within 0.1%) | ch. 2, 14 |
 | `base_rate` | expense fee, base rate with and without differential changes, extension of exposures, approximated average differential, exact re-rate off-balance on the in-force book (honors minimums and rounding), average-factor fallback | ch. 14 |
-| `classification` | one-way pure premium and loss ratio (with and without credibility), adjusted pure premium, normalization, minimum bias (balance principle, multiplicative or additive), sequential analysis, filing-style territory loss ratio indications | ch. 9-10, App. E |
+| `classification` | one-way pure premium and loss ratio (with and without credibility), adjusted pure premium, normalization, minimum bias (balance principle, multiplicative or additive; `method="average"` for severity, equal to a Gamma GLM), sequential analysis, filing-style territory loss ratio indications | ch. 9-10, App. E |
 | `glm` | GLM import: log-link coefficients to relativities, rebasing to a base level with intercept shift, base loss cost, +/- 2 SE bands, continuous variates, frequency x severity and peril combination, credibility blend. No fitting. | ch. 10 |
 | `capping` | change by level with off-balance, W&M capping (base and non-base levels), exact multi-segment caps and floors, premium transition rule, rate impact (dislocation) distribution, sample-policy re-rate | ch. 13-14 |
 | `limits` | limited average severity, ILFs from uncensored and censored (layered) data and fitted curves, loss elimination ratios (ground-up and net), excess-layer complements, ITV rates, coinsurance | ch. 11-12 |
@@ -50,7 +50,7 @@ pip install -e ".[dev]"            # add ,crosscheck for the GLM and spreadsheet
 pytest
 ```
 
-168 tests (the cross-checks skip without their extras). `tests/golden/` rebuilds textbook tables from their printed inputs
+177 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
 and checks the printed outputs:
 
 | Worked example (W&M 5th ed.) | Line | Result |
@@ -100,6 +100,15 @@ Independent checks of the factor math:
 * `tests/test_spreadsheet_crosscheck.py` builds `docs/factor_crosscheck.xlsx`
   (`scripts/build_crosscheck_workbook.py`) with plain Excel formulas, has
   LibreOffice recalculate it, and compares every value to the engine.
+* `scripts/crosscheck_fremtpl.py` / `tests/test_fremtpl_crosscheck.py` run the
+  factor math on real data: the French motor TPL book (freMTPL2, 678,013
+  policies, OpenML datasets 41214 and 41215; not in the repo, set
+  `FREMTPL_FREQ` and `FREMTPL_SEV` to local copies). On six rating variables,
+  statsmodels and glum agree; minimum bias equals the Poisson frequency GLM
+  and the Gamma severity GLM to 1e-13; GLM import and rebasing reproduce every
+  policy's prediction and the standard errors; a rating plan with relativities
+  rounded to 3 decimals ties out on 99.9% of policies within $1 (total within
+  0.02%); the base rate solve hits the modelled total.
 
 `scripts/crosscheck_public_triangles.py` (optional, needs `chainladder`)
 compares the chain ladder against the independent `chainladder` package on

@@ -217,6 +217,7 @@ def minimum_bias(
     tolerance: float = 1e-10,
     decimals: int | None = None,
     passes: int | None = None,
+    method: str = "balance",
 ) -> MinimumBias:
     """Balance-principle minimum bias (W&M ch. 10; Feldblum & Brosius 2002).
 
@@ -232,7 +233,17 @@ def minimum_bias(
     dependent). The multiplicative balance principle converges to a Poisson
     GLM with log link and exposure weights (Mildenhall 1999). ``decimals``
     rounds each solved relativity, as hand-worked examples do.
+
+    ``method="average"`` (multiplicative only) solves each relativity as the
+    weighted average of observed / (base x other relativities) instead:
+    rel_i = sum(w y / (base x other)) / sum(w). With claim counts as weights and
+    average severity as ``observed`` this converges to a Gamma GLM with log
+    link (Mildenhall 1999), the usual severity model.
     """
+    if method not in ("balance", "average"):
+        raise ValueError(method)
+    if method == "average" and structure != "multiplicative":
+        raise ValueError("method='average' needs the multiplicative structure")
     k = len(level_counts)
     if seed is None:
         seed = []
@@ -259,8 +270,12 @@ def minimum_bias(
                     for u in range(k):
                         if u != v:
                             other *= rel[u][lv[u]]
-                    num[lv[v]] += x * y
-                    den[lv[v]] += x * base_value * other
+                    if method == "balance":
+                        num[lv[v]] += x * y
+                        den[lv[v]] += x * base_value * other
+                    else:
+                        num[lv[v]] += x * y / (base_value * other)
+                        den[lv[v]] += x
                 elif structure == "additive":
                     other = sum(rel[u][lv[u]] for u in range(k) if u != v)
                     num[lv[v]] += x * (y / base_value - other)

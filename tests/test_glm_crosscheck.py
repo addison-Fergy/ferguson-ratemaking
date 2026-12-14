@@ -5,8 +5,8 @@ Optional: runs only where statsmodels and glum are installed
 
 Data: a seeded synthetic motor book (30,000 policies, three rating
 variables with correlated levels, Poisson claim counts, varying exposure).
-The same check runs on the public French MTPL data with
-``scripts/crosscheck_glm.py`` when a copy of freMTPL2freq.csv is available.
+The same checks run on the public French MTPL data (678,013 policies) with
+``scripts/crosscheck_fremtpl.py`` / ``tests/test_fremtpl_crosscheck.py``.
 
 Checks:
 1. statsmodels (IRLS) and glum (L-BFGS / IRLS) agree on Poisson log-link coefficients.
@@ -115,3 +115,28 @@ def test_glm_recovers_true_relativities_within_sampling_error(fitted):
                                     + TRUE["veh"][1:])]
     z = [(bi - t) / s for bi, t, s in zip(b[1:], truth, se[1:])]
     assert max(abs(x) for x in z) < 4
+
+
+def test_average_minimum_bias_equals_gamma_glm(fitted):
+    # Severity: one row per claim, Gamma with log link. The "average" minimum
+    # bias with claim-count weights solves the Gamma score equations.
+    keys, *_ = fitted
+    rng = np.random.default_rng(7)
+    n = 20_000
+    k = [keys[i] for i in rng.integers(0, len(keys), n)]
+    mu = 1500 * np.array([[1.0, 0.9, 1.2, 1.1][a] * [1.3, 1.1, 1.0, 0.95, 1.05][g] * [1.0, 1.4, 0.8][v]
+                          for a, g, v in k])
+    y = rng.gamma(2.0, mu / 2.0)
+    X = design(k)
+    fit = sm.GLM(y, X, family=sm.families.Gamma(sm.families.links.Log())).fit(tol=1e-13, maxiter=200)
+    cells = {}
+    for key, amount in zip(k, y):
+        w, s = cells.get(key, (0, 0.0))
+        cells[key] = (w + 1, s + amount)
+    mb = minimum_bias([(key, w, s / w) for key, (w, s) in cells.items()], [4, 5, 3], [0, 2, 0],
+                      tolerance=1e-13, max_iter=10_000, method="average")
+    b = fit.params
+    glm_rel = [[1.0, *np.exp(b[1:4])], [*np.exp(b[4:6]), 1.0, *np.exp(b[6:8])], [1.0, *np.exp(b[8:10])]]
+    for ours, theirs in zip(mb.relativities, glm_rel):
+        assert ours == pytest.approx(theirs, rel=1e-8)
+    assert mb.base_value == pytest.approx(math.exp(b[0]), rel=1e-8)
