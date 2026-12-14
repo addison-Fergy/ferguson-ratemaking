@@ -70,3 +70,16 @@ def test_tables_15_14_to_15_16_large_deductible():
     assert (r(res.losses_above, 0), r(res.alae, 0), r(res.processing, 0), r(res.credit_risk, 0),
             r(res.risk_margin, 0)) == (50_000, 110_000, 38_000, 9_500, 5_000)
     assert r(res.premium, 0) == 308_824
+
+
+def test_wm_table_15_17_retrospective_premium():
+    from ferguson_ratemaking.commercial import retrospective_premium
+
+    r = retrospective_premium(769_231, 153_000, 0.20, 0.65, 1.10, 0.42, 0.03, 1.03, 0.60, 1.40, decimals=0)
+    assert round(r.basic_premium) == 318_346
+    assert round(r.converted_losses) == 168_300
+    assert round(r.uncapped) == 501_245
+    assert (round(r.minimum), round(r.maximum)) == (461_539, 1_076_923)
+    assert round(r.premium) == 501_245
+    capped = retrospective_premium(769_231, 900_000, 0.20, 0.65, 1.10, 0.42, 0.03, 1.03, 0.60, 1.40)
+    assert capped.premium == capped.maximum

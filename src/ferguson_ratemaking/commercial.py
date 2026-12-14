@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Sequence
 
+from .rounding import maybe_round
+
 
 @dataclass(frozen=True)
 class DiscountLayer:
@@ -133,3 +135,43 @@ def large_deductible_premium(
     rm = risk_margin_pct * above
     prem = (above + alae + fixed_expense + proc + cr + rm) / (1 - variable_expense - profit)
     return LargeDeductiblePremium(above, alae, fixed_expense, proc, cr, rm, prem)
+
+
+@dataclass(frozen=True)
+class RetroPremium:
+    basic_premium: float
+    converted_losses: float
+    uncapped: float  # (basic + converted losses) x tax multiplier
+    minimum: float
+    maximum: float
+    premium: float
+
+
+def retrospective_premium(
+    standard_premium: float,
+    limited_losses: float,
+    expense_allowance: float,
+    expected_loss_ratio: float,
+    loss_conversion_factor: float,
+    insurance_charge: float,
+    insurance_savings: float,
+    tax_multiplier: float,
+    minimum_ratio: float,
+    maximum_ratio: float,
+    decimals: int | None = None,
+) -> RetroPremium:
+    """Retrospectively rated premium (W&M ch. 15; NCCI retrospective rating plan).
+
+    Basic premium = SP x [e - (LCF - 1) x ELR + LCF x (charge - savings) x ELR]
+    (expense allowance net of the expense the LCF provides, plus the converted
+    net insurance charge). Retro premium = (basic + LCF x limited losses) x tax
+    multiplier, bounded by the minimum and maximum ratios x SP. ``decimals``
+    rounds the basic premium and converted losses first, as W&M Table 15.17 does (0).
+    """
+    elr, lcf = expected_loss_ratio, loss_conversion_factor
+    basic = maybe_round(standard_premium * (expense_allowance - (lcf - 1) * elr
+                                            + lcf * (insurance_charge - insurance_savings) * elr), decimals)
+    converted = maybe_round(lcf * limited_losses, decimals)
+    raw = (basic + converted) * tax_multiplier
+    lo, hi = minimum_ratio * standard_premium, maximum_ratio * standard_premium
+    return RetroPremium(basic, converted, raw, lo, hi, min(max(raw, lo), hi))

@@ -27,7 +27,7 @@ credentialed pricing actuary before a customer relies on it.
 | `glm` | GLM import: log-link coefficients to relativities, rebasing to a base level with intercept shift, base loss cost, +/- 2 SE bands, continuous variates, frequency x severity and peril combination, credibility blend. No fitting. | ch. 10 |
 | `capping` | change by level with off-balance, W&M capping (base and non-base levels), exact multi-segment caps and floors, premium transition rule, rate impact (dislocation) distribution, sample-policy re-rate | ch. 13-14 |
 | `limits` | limited average severity, ILFs from uncensored and censored (layered) data and fitted curves, loss elimination ratios (ground-up and net), excess-layer complements, ITV rates, coinsurance | ch. 11-12 |
-| `commercial` | premium discount, loss constant, ISO-style and NCCI split experience mods, schedule rating with category ranges, large deductible premium | ch. 11, 15 |
+| `commercial` | premium discount, loss constant, ISO-style and NCCI split experience mods, schedule rating with category ranges, large deductible premium, retrospective premium | ch. 11, 15 |
 | `bureau` | loss cost multiplier, rate from loss cost, company rate change from bureau change and deviation, competitor-based adjustments | ch. 14, App. D |
 | `exhibit_checks` | arithmetic checks on a filing's own exhibits: column totals, dislocation table bands, averages and percent changes (the checks a regulator's objection letter makes) | |
 | `audit` | `Selection` (judgment value + source + rationale), `Step` (audit trail line) | |
@@ -50,7 +50,7 @@ pip install -e ".[dev]"            # add ,crosscheck for the GLM and spreadsheet
 pytest
 ```
 
-176 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
+204 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
 and checks the printed outputs:
 
 | Worked example (W&M 5th ed.) | Line | Result |
