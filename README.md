@@ -50,7 +50,7 @@ pip install -e ".[dev]"            # add ,crosscheck for the GLM and spreadsheet
 pytest
 ```
 
-223 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
+242 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
 and checks the printed outputs:
 
 | Worked example (W&M 5th ed.) | Line | Result |
@@ -71,7 +71,7 @@ and checks the printed outputs:
 | Real filing: Occidental Fire & Casualty, NY homeowners (SERFF OCCD-133806017) | Territory loss ratio relativities (Exhibit EXP-5) and sample policy changes | Loss ratios and credibility exact (standard pinned to 31,500 exposures); adjusted LRs within 0.2 pts; indicated relativities within 0.01 |
 | Real filing: California Capital, CA farmowners (SERFF CIGI-132522316) | Rate distribution by territory (Ex. 14), customer dislocation (Ex. 20) | Bands, counts, premiums and +5.0% exact through `dislocation`; Ex. 14 ties; `exhibit_checks` flags the 7 Ex. 20 rows (and total row) whose average columns do not equal premium / count |
 | CAS Monograph 5 (GLMs for Insurance Rating, 2025 rev.) | Factors from coefficients, rebasing, p-values, offsets, hinges, interactions, centering (Tables 4-12) | Matches every derived number; Table 5's 0.88 and Table 4's van p-value come from unrounded estimates (0.87 and 0.4914 from the printed ones) |
-| Real filing: AIG Private Client Group personal auto, CA (SERFF APCG-131964444) | CDI Prior Approval Rate Template pages 7.1-7.7 (7 coverages), rate impact by component, base rates, base rate overstatement correction, dislocation | Every computed template line within 1e-9 (the template counts years as days / 365.25). Findings: Exhibit 14's +6.9% total is weighted by template premium, not the exhibit's own re-rated premium row (+7.5%); the memo's +29.8% indication is from an earlier template version (+30.3% in the one filed); Exhibit 18's two tables start from current premiums $24,585 apart |
+| Real filing: AIG Private Client Group personal auto, CA (SERFF APCG-131964444) | CDI Prior Approval Rate Template pages 7.1-7.7 (7 coverages), rate impact by component, base rates, base rate overstatement correction, dislocation | Every computed template line within 1e-9 (the template counts years as days / 365.25). Findings: Exhibit 14's +6.9% total is weighted by template premium, not the exhibit's own re-rated premium row (+7.5%); the memo's +29.8% indication is from an earlier template version (+30.3% in the one filed); Exhibit 18's two tables start from current premiums $24,585 apart. The template check also passes on AIG's 2025 filing (SERFF APCG-134432425, newest template edition 12-19-2024, regular and collector vehicles) |
 | ISO Commercial Lines Manual Rule 6 example (printed in a Swiss Re CA commercial auto filing) | Experience rating with MSL, detrend, EER, LDF | Exact: subject loss cost $260,229, includable $274,300, AER 1.160, +7.2% debit |
 
 `california.py` implements the 10 CCR §2644 prior approval formula (max/min permitted

@@ -7,6 +7,11 @@ filed +6.9%. From the filing zip saved in the Ferguson Drive folder.
   ``california`` from the template's inputs (tests/data/ca_template_aig_2019.json,
   extracted by scripts/extract_ca_template.py from the filed .xlsm).
 * Exhibits 14, 18, 19, 20 and the 2020 base rate correction exhibit.
+
+The template test also runs on AIG's 2025 filing, SERFF APCG-134432425
+(effective 4/1/2026, filed +28.8%, collector vehicles +43.5%), which uses
+the newest template edition (12-19-2024); the collector template's prior
+effective date (6/1/2003) exercises the four-year cap on the complement trend.
 """
 import json
 from datetime import date
@@ -18,17 +23,20 @@ from ferguson_ratemaking import california as ca
 from ferguson_ratemaking.exhibit_checks import check_total
 from ferguson_ratemaking.rounding import round_half_up
 
-T = json.loads((Path(__file__).parents[1] / "data" / "ca_template_aig_2019.json").read_text())
-COVERAGES = list(T["coverages"])
+DATA = Path(__file__).parents[1] / "data"
+TEMPLATES = {name: json.loads((DATA / f"ca_template_{name}.json").read_text())
+             for name in ("aig_2019", "aig_2025", "aig_2025_collector")}
+T = TEMPLATES["aig_2019"]
+PAGES = [(name, cov) for name, t in TEMPLATES.items() for cov in t["coverages"]]
 
 
 def years_between(a: str, b: str) -> float:
     return ca.complement_trend_years(date.fromisoformat(a), date.fromisoformat(b))
 
 
-@pytest.mark.parametrize("cov", COVERAGES)
-def test_cdi_template_rate_change_page(cov):
-    c = T["coverages"][cov]
+@pytest.mark.parametrize("name, cov", PAGES)
+def test_cdi_template_rate_change_page(name, cov):
+    c = TEMPLATES[name]["coverages"][cov]
     approx = lambda x: pytest.approx(x, rel=1e-9, abs=1e-12)
     # Adjusted premium and losses by year (rows 48-49).
     for i in range(3):
@@ -73,6 +81,42 @@ def test_cdi_template_rate_change_page(cov):
     assert (rng.minimum, rng.maximum) == (approx(c["Min_Premium"]), approx(c["Max_Premium"]))
     lo, hi = rng.change_at(c["TCRLP_perExp"][3])
     assert (lo, hi) == (approx(c["CHANGE_AT_MIN"]), approx(c["CHANGE_AT_MAX"]))
+
+
+@pytest.mark.parametrize("name", list(TEMPLATES))
+def test_template_summary_ties_to_pages(name):
+    t = TEMPLATES[name]
+    s = t["summary"]
+    covs = [k for k in s if k != "Combined"]
+    prem = [s[k]["premium"] for k in covs]
+    for k in covs:
+        assert s[k]["min"] == pytest.approx(s[k]["premium"] * (1 + t["coverages"][k]["CHANGE_AT_MIN"]), rel=1e-12)
+        assert s[k]["max"] == pytest.approx(s[k]["premium"] * (1 + t["coverages"][k]["CHANGE_AT_MAX"]), rel=1e-12)
+    overall = sum(p * (1 + s[k]["proposed"]) for p, k in zip(prem, covs)) / sum(prem) - 1
+    assert overall == pytest.approx(s["Combined"]["proposed"], rel=1e-12)
+    assert sum(s[k]["max"] for k in covs) / sum(prem) - 1 == pytest.approx(s["Combined"]["change_max"], rel=1e-12)
+
+
+def test_2025_filing_headline_numbers():
+    main, coll = TEMPLATES["aig_2025"]["summary"]["Combined"], TEMPLATES["aig_2025_collector"]["summary"]["Combined"]
+    # Memo: indication +58.8%, proposed +28.8%; collector indication +53.6%, proposed +43.5%.
+    assert (round_half_up(main["change_max"], 3), round_half_up(main["proposed"], 3)) == (0.588, 0.288)
+    assert (round_half_up(coll["change_max"], 3), round_half_up(coll["proposed"], 3)) == (0.536, 0.435)
+    c = TEMPLATES["aig_2025_collector"]["coverages"]["COLL"]
+    assert c["Comp_Trend"] == pytest.approx((1 + c["Net_AnnualTrend"]) ** 4 - 1)  # 22 years, capped at 4
+
+
+def test_2025_exhibits_18_and_20():
+    cur = [2_149_111, 1_359_120, 3_537_451, 248_631, 734_739, 3_134_679, 13_829_587]
+    prop = [2_149_111, 1_359_120, 3_537_451, 248_631, 734_739, 3_359_698, 14_030_148]
+    assert check_total("Exhibit 18 proposed", prop, 25_418_898) == []
+    f = check_total("Exhibit 18 current", cur, 24_998_109)              # the printed total is $4,791 high
+    assert len(f) == 1 and f[0].expected == 24_993_318
+    # Exhibit 14's +1.70% for the category change divides by that printed total.
+    assert round_half_up((sum(prop) - sum(cur)) / 24_998_109, 5) == 0.01702
+    counts = [12, 1, 12, 26, 91, 691, 1779, 366, 58, 54, 13, 11, 2, 5, 9, 3, 3, 11, 11, 5, 28, 4, 3, 1, 0, 4,
+              2, 2, 1, 32]
+    assert sum(counts) == 3_240                                          # policyholders in the memo
 
 
 def test_template_summary_and_exhibit_14_overall():
