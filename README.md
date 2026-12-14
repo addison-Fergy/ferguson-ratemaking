@@ -50,7 +50,7 @@ pip install -e ".[dev]"            # add ,crosscheck for the GLM and spreadsheet
 pytest
 ```
 
-177 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
+176 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
 and checks the printed outputs:
 
 | Worked example (W&M 5th ed.) | Line | Result |
