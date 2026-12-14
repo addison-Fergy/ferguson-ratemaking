@@ -146,3 +146,57 @@ def credibility_blend(indicated: Sequence[float], current: Sequence[float], z: f
         indicated = [x / ai for x in indicated]
         current = [x / ac for x in current]
     return [zz * i + (1 - zz) * c for zz, i, c in zip(zs, indicated, current)]
+
+
+# ---- Offsets, interactions, hinges, centering (CAS Monograph 5, ch. 2 and 5) ---
+
+def offset_from_factors(*factors: float) -> float:
+    """Log-link offset for factors fixed outside the model (base loss cost, deductible
+    factor, ...): ln f1 + ln f2 + ... (Monograph 5, section 2.6)."""
+    return sum(math.log(f) for f in factors)
+
+
+def interaction_relativities(
+    main_a: Mapping[str, float],
+    main_b: Mapping[str, float],
+    interaction: Mapping[tuple[str, str], float],
+) -> dict[tuple[str, str], float]:
+    """Two-way relativity table from main-effect and interaction coefficients.
+
+    Relativity(a, b) = exp(b_a + b_b + b_ab), with reference levels absent (0).
+    Rate it with a two-key ``rating_plan.Lookup`` (Monograph 5, section 5.6.1).
+    """
+    levels_a = set(main_a) | {a for a, _ in interaction}
+    levels_b = set(main_b) | {b for _, b in interaction}
+    return {(a, b): math.exp(main_a.get(a, 0.0) + main_b.get(b, 0.0) + interaction.get((a, b), 0.0))
+            for a in levels_a for b in levels_b}
+
+
+def hinge(knot: float) -> Callable[[float], float]:
+    """max(0, x - knot): adds a change of slope at ``knot`` (Monograph 5, section 5.4.3)."""
+    return lambda x: max(0.0, x - knot)
+
+
+def slopes_with_hinges(slope: float, hinge_coefficients: Sequence[float]) -> list[float]:
+    """Slope of the fitted line in each segment: b, b + h1, b + h1 + h2, ..."""
+    out = [slope]
+    for h in hinge_coefficients:
+        out.append(out[-1] + h)
+    return out
+
+
+def center_log_variate(intercept: float, slope: float, base_value: float) -> float:
+    """Intercept after replacing ln(x) by ln(x / base) in the model: b0 + b ln(base).
+
+    Predictions are unchanged; the variate's relativity at the base value becomes
+    1.00 and coefficients interacting with it become effects at the base value.
+    Apply the same shift to an interacted main effect, using the interaction's
+    coefficient as ``slope`` (Monograph 5, Tables 11 and 12).
+    """
+    return intercept + slope * math.log(base_value)
+
+
+def wald_p_value(beta: float, standard_error: float) -> float:
+    """Two-sided p-value of a coefficient, as GLM software prints it (normal approximation)."""
+    z = abs(beta / standard_error)
+    return math.erfc(z / math.sqrt(2.0))

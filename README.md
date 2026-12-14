@@ -24,7 +24,7 @@ credentialed pricing actuary before a customer relies on it.
 | `rating_plan` | rating plan as data (base rates, factor tables, interpolated tables, discounts, schedule rating, additive charges, minimums, per-step rounding), rater, tie-out check (99% within $1, total within 0.1%) | ch. 2, 14 |
 | `base_rate` | expense fee, base rate with and without differential changes, extension of exposures, approximated average differential, exact re-rate off-balance on the in-force book (honors minimums and rounding), average-factor fallback | ch. 14 |
 | `classification` | one-way pure premium and loss ratio (with and without credibility), adjusted pure premium, normalization, minimum bias (balance principle, multiplicative or additive; `method="average"` for severity, equal to a Gamma GLM), sequential analysis, filing-style territory loss ratio indications | ch. 9-10, App. E |
-| `glm` | GLM import: log-link coefficients to relativities, rebasing to a base level with intercept shift, base loss cost, +/- 2 SE bands, continuous variates, frequency x severity and peril combination, credibility blend. No fitting. | ch. 10 |
+| `glm` | GLM import: log-link coefficients to relativities, rebasing to a base level with intercept shift, base loss cost, +/- 2 SE bands, continuous variates, frequency x severity and peril combination, credibility blend, offsets, interaction tables, hinge functions, centering a log variate, Wald p-values. No fitting. | ch. 10 |
 | `capping` | change by level with off-balance, W&M capping (base and non-base levels), exact multi-segment caps and floors, premium transition rule, rate impact (dislocation) distribution, sample-policy re-rate | ch. 13-14 |
 | `limits` | limited average severity, ILFs from uncensored and censored (layered) data and fitted curves, loss elimination ratios (ground-up and net), excess-layer complements, ITV rates, coinsurance | ch. 11-12 |
 | `commercial` | premium discount, loss constant, ISO-style and NCCI split experience mods, schedule rating with category ranges, large deductible premium, retrospective premium | ch. 11, 15 |
@@ -50,7 +50,7 @@ pip install -e ".[dev]"            # add ,crosscheck for the GLM and spreadsheet
 pytest
 ```
 
-204 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
+210 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
 and checks the printed outputs:
 
 | Worked example (W&M 5th ed.) | Line | Result |
@@ -70,6 +70,7 @@ and checks the printed outputs:
 | Ch. 11, 15 | Premium discount, loss constant, experience mods, large deductible | Exact (ISO +10.7%, NCCI 1.051, $308,824) |
 | Real filing: Occidental Fire & Casualty, NY homeowners (SERFF OCCD-133806017) | Territory loss ratio relativities (Exhibit EXP-5) and sample policy changes | Loss ratios and credibility exact (standard pinned to 31,500 exposures); adjusted LRs within 0.2 pts; indicated relativities within 0.01 |
 | Real filing: California Capital, CA farmowners (SERFF CIGI-132522316) | Rate distribution by territory (Ex. 14), customer dislocation (Ex. 20) | Bands, counts, premiums and +5.0% exact through `dislocation`; Ex. 14 ties; `exhibit_checks` flags the 7 Ex. 20 rows (and total row) whose average columns do not equal premium / count |
+| CAS Monograph 5 (GLMs for Insurance Rating, 2025 rev.) | Factors from coefficients, rebasing, p-values, offsets, hinges, interactions, centering (Tables 4-12) | Matches every derived number; Table 5's 0.88 and Table 4's van p-value come from unrounded estimates (0.87 and 0.4914 from the printed ones) |
 | ISO Commercial Lines Manual Rule 6 example (printed in a Swiss Re CA commercial auto filing) | Experience rating with MSL, detrend, EER, LDF | Exact: subject loss cost $260,229, includable $274,300, AER 1.160, +7.2% debit |
 
 `california.py` implements the 10 CCR §2644 prior approval formula (max/min permitted
