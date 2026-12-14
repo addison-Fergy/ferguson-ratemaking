@@ -19,7 +19,7 @@ credentialed pricing actuary before a customer relies on it.
 | `losses` | excess (large) loss factor, ULAE ratio, non-modeled cat provision | ch. 6 |
 | `expenses` | premium-based and exposure-based expense projection, permissible loss ratio | ch. 7 |
 | `indication` | loss ratio method (full exhibit), pure premium method | ch. 8 |
-| `credibility` | classical standard, square-root rule, Buhlmann, trended present rates complement | ch. 12 |
+| `credibility` | classical standard, square-root rule, Buhlmann, empirical Bühlmann-Straub (EPV/VHM estimated from several years), trended present rates complement | ch. 12 |
 | `implementation` | average differential change, offbalance, proposed base rate, minimum premium offset | ch. 14 |
 | `rating_plan` | rating plan as data (base rates, factor tables, interpolated tables, discounts, schedule rating, additive charges, minimums, per-step rounding), rater, tie-out check (99% within $1, total within 0.1%) | ch. 2, 14 |
 | `base_rate` | expense fee, base rate with and without differential changes, extension of exposures, approximated average differential, exact re-rate off-balance on the in-force book (honors minimums and rounding), average-factor fallback | ch. 14 |
@@ -109,6 +109,27 @@ Independent checks of the factor math:
   policy's prediction and the standard errors; a rating plan with relativities
   rounded to 3 decimals ties out on 99.9% of policies within $1 (total within
   0.02%); the base rate solve hits the modelled total.
+* `scripts/crosscheck_books.py` / `tests/test_casdatasets_crosscheck.py` repeat
+  this on four more public books from CASdatasets (Belgian MTPL 1997,
+  Australian private motor 2004-05, French pricing game 2015, Swedish
+  motorcycle), fetched at run time. A third fitter, R's `glm()`, joins
+  statsmodels and glum where R is installed. All agree; minimum bias equals
+  both GLMs; import reproduces every policy. A 3-decimal manual ties out on
+  three books but not on the Swedish motorcycle book (steep relativities,
+  premiums up to ~$20,000): 98% within $1. With 4 decimals it passes.
+* `tests/test_actuar_crosscheck.py` compares limits, deductibles and
+  credibility with the R package actuar (reference values in
+  `tests/data/actuar_reference.json`, from `scripts/actuar_reference.R`):
+  LAS, ILFs and LERs for lognormal, Pareto and Weibull curves (1e-6),
+  empirical LAS/LER on actuar's dental data and Bühlmann-Straub credibility
+  on Hachemeister's data (1e-12).
+* `tests/test_synthetic_known_answers.py` builds books from chosen
+  relativities and checks the engine gets them back, including the messy
+  cases: correlated variables (the one-way overstates a territory by 20%+,
+  minimum bias does not), GLM intervals covering the truth, a thin class
+  (square-root credibility cuts the squared error by 75%+ over 200
+  replications), a level with no claims (flagged), bad records (refused),
+  and a mis-keyed manual factor (the tie-out fails and points at it).
 
 `scripts/crosscheck_public_triangles.py` (optional, needs `chainladder`)
 compares the chain ladder against the independent `chainladder` package on

@@ -9,6 +9,7 @@ Univariate methods ignore correlation between rating variables; GLMs
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -204,6 +205,7 @@ class MinimumBias:
     raw: tuple[tuple[float, ...], ...]  # last iteration before normalization
     iterations: int
     history: tuple[tuple[tuple[float, ...], ...], ...]  # raw relativities after each full pass
+    warnings: tuple[str, ...] = ()  # levels with no losses (relativity 0: group them before filing)
 
 
 def minimum_bias(
@@ -242,6 +244,7 @@ def minimum_bias(
     """
     if method not in ("balance", "average"):
         raise ValueError(method)
+    _check_cells(cells, level_counts)
     if method == "average" and structure != "multiplicative":
         raise ValueError("method='average' needs the multiplicative structure")
     k = len(level_counts)
@@ -296,7 +299,28 @@ def minimum_bias(
     else:
         base = base_value * (1 + sum(rel[v][base_levels[v]] for v in range(k)))
         norm = [tuple(x - rel[v][base_levels[v]] for x in rel[v]) for v in range(k)]
-    return MinimumBias(tuple(norm), base, tuple(tuple(r) for r in rel), it, tuple(history))
+    warn = tuple(f"variable {v} level {i}: no losses, relativity 0"
+                 for v in range(k) for i, r in enumerate(norm[v]) if r == 0)
+    return MinimumBias(tuple(norm), base, tuple(tuple(r) for r in rel), it, tuple(history), warn)
+
+
+def _check_cells(cells, level_counts) -> None:
+    """Refuse data that would silently give a wrong answer."""
+    seen = [[0.0] * n for n in level_counts]
+    for lv, x, y in cells:
+        if len(lv) != len(level_counts):
+            raise ValueError(f"cell {lv} has {len(lv)} levels, expected {len(level_counts)}")
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ValueError(f"cell {lv}: weight {x} or observed {y} is not a number")
+        if x < 0 or y < 0:
+            raise ValueError(f"cell {lv}: negative weight {x} or observed {y}")
+        for v, i in enumerate(lv):
+            if not 0 <= i < level_counts[v]:
+                raise ValueError(f"cell {lv}: level {i} out of range for variable {v}")
+            seen[v][i] += x
+    empty = [(v, i) for v, w in enumerate(seen) for i, t in enumerate(w) if t == 0]
+    if empty:
+        raise ValueError(f"levels with no exposure (variable, level): {empty}; drop or group them")
 
 
 # ---- One-way loss ratio indication by level, as filings show it ---------------

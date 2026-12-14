@@ -8,7 +8,7 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest>=8", "hypothesis>=6"]
 # independent cross-checks: statsmodels / glum GLMs, spreadsheet recomputation
-crosscheck = ["numpy", "statsmodels", "glum", "openpyxl"]
+crosscheck = ["numpy", "statsmodels", "glum", "openpyxl", "pyreadr"]
 
 [build-system]
 requires = ["setuptools>=68"]

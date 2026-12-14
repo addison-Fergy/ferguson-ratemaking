@@ -24,6 +24,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-calc r-base-core r-cran-actuar
       - run: pip install -e ".[dev,crosscheck]"
       - run: HYPOTHESIS_EXAMPLES=1000 pytest -q -rs
