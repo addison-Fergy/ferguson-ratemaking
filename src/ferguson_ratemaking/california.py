@@ -14,6 +14,7 @@ are updated periodically.
 from __future__ import annotations
 
 import math
+from datetime import date
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -79,6 +80,12 @@ def permitted_earned_premium(
 def net_annual_trend(annual_loss_trend: float, annual_premium_trend: float) -> float:
     """§2644.23(h): ((1 + loss trend) / (1 + premium trend)) - 1."""
     return (1.0 + annual_loss_trend) / (1.0 + annual_premium_trend) - 1.0
+
+
+def complement_trend_years(prior_effective: date, proposed_effective: date) -> float:
+    """Years from the prior to the proposed effective date, as the CDI template counts
+    them: days / 365.25 (template page 7, Comp_Trend formula)."""
+    return (proposed_effective - prior_effective).days / 365.25
 
 
 def complement_trend(net_trend: float, years: float, cap_years: float = 4.0) -> float:
