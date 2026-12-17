@@ -101,6 +101,74 @@ def variable(name, unit, levels, target, source, *, order=None, loadings=None, n
     return v
 
 
+# Step 3 inputs. Factor tables: AIG's current relativities (Exhibit 4 "Current
+# factor"), applied to the coverages AIG applies them to, in AIG's rating order
+# (manual Ed. 07-18, Rule 7). Limit and deductible factors: AIG manual Ed. 07-18,
+# Rule 8 (deductibles from the $20,000-29,999 agreed value row, no full glass).
+MANUAL_SOURCE = "AIG CA personal auto manual Ed. 07-18 (SERFF APCG-131307760), Rules 7 and 8"
+RATING_ORDER = [  # (book column, AIG Exhibit 4 sheet)
+    ("frequency_band", "Frequency"), ("severity_band", "Severity"), ("symbol", "Symbol"),
+    ("safety_record", "Driver Safety Record"), ("years_licensed", "Years Licensed"),
+    ("annual_mileage", "Mileage"), ("driver_type", "Driver Type"), ("household", "Household"),
+    ("marital", "Marital"), ("persistency", "Persistency"), ("mature_driver", "Mature driver"),
+    ("safety_feature", "Safety Feature"), ("student_away", "Student Away"), ("good_student", "Good student"),
+    ("hybrid", "Hybrid"), ("abs", "ABS"), ("multi_policy", "Has HomePCPE"), ("business_use", "Business"),
+]
+
+
+def manual_template(plan: dict) -> dict:
+    tables = {}
+    for column, sheet_name in RATING_ORDER + [("good_driver", "GDD")]:
+        per_cov = {}
+        for cov, c in plan["coverages"].items():
+            s = c["sheets"].get(sheet_name) or (plan["coverages"]["BI"]["sheets"][sheet_name] if sheet_name == "GDD" else None)
+            if s is None:
+                continue
+            levels = s["levels"]
+            if sheet_name == "GDD":
+                levels = ["N" if lv.startswith("No") else "Y" for lv in levels]
+            per_cov[cov] = {lv: round(f, 4) for lv, f in zip(levels, s["current"]) if f and f > 0}
+        # A level the book can hold but a coverage's table leaves at 0 (e.g. PD
+        # frequency band 18) takes the factor of the level before it, as a
+        # manual's "use the highest band shown" note would.
+        all_levels = list(dict.fromkeys(lv for tab in per_cov.values() for lv in tab))
+        for tab in per_cov.values():
+            last = None
+            for lv in all_levels:
+                if lv in tab:
+                    last = tab[lv]
+                elif last is not None:
+                    tab[lv] = last
+            for lv in all_levels:  # leading gaps take the first factor shown
+                tab.setdefault(lv, next(iter(tab.values())))
+        tables[column] = per_cov
+    return {
+        "source": MANUAL_SOURCE + "; relativities from " + AIG.replace(" BI exposure by level", " current factors"),
+        "coverages": list(plan["coverages"]),
+        "base_rates_aig": {cov: c["sheets"]["Marital"]["base_rate_current"] for cov, c in plan["coverages"].items()},
+        "rating_order": [c for c, _ in RATING_ORDER] + ["limit_or_deductible", "good_driver"],
+        "tables": tables,
+        "limit_factors": {
+            "BI": {"15/30": 1.00, "30/60": 1.26, "50/100": 1.50, "100/300": 1.85, "250/500": 2.33},
+            "UM": {"15/30": 1.00, "30/60": 1.32, "50/100": 1.55, "100/300": 2.10, "250/500": 2.55},
+            "PD": {"15/30": 1.00, "30/60": 1.26, "50/100": 1.34, "100/300": 1.42, "250/500": 1.49},
+            "MP": {"15/30": 1.00, "30/60": 1.00, "50/100": 1.00, "100/300": 1.00, "250/500": 1.00},
+        },
+        "limit_note": "PD limit assumed to follow the BI tier (5k, 15k, 25k, 50k, 100k); MP at the $5,000 base limit.",
+        "deductible_factors": {
+            "Comp": {"250": 0.97, "500": 0.88, "1000": 0.75},
+            "Coll": {"250": 0.99, "500": 0.94, "1000": 0.85},
+        },
+        "step_decimals": 2,
+        "final_decimals": 0,
+        "average_premium_targets": {
+            "values": {"BI": 330, "PD": 290, "MP": 40, "UM": 50, "Comp": 120, "Coll": 480},
+            "source": "assumed placeholder (annual, per vehicle carrying the coverage); replace with NAIC Auto "
+                      "Insurance Database California averages when available",
+        },
+    }
+
+
 def build(plan: dict, fre: dict) -> dict:
     variables = []
 
@@ -196,13 +264,15 @@ def build(plan: dict, fre: dict) -> dict:
                               [0.20, 0.55, 0.25], "assumed", loadings={"vehicle_age": 0.3},
                               note="Comp and collision deductible. Older cars carry higher deductibles."))
 
-    # Household: AIG levels read as drivers_vehicles. That reading gives 19.4% of
-    # vehicles with no driver of their own against AIG's 22.3% "Excess"; the
-    # other reading gives 5.4%. Shares are per vehicle.
+    # Household: AIG levels read as vehicles_drivers. The relativities settle it:
+    # the factor falls as the first number rises (1_1 = 1.12 ... 6_1 = 0.741),
+    # which is a multi-car discount. That reading leaves only ~5% of vehicles
+    # with no driver of their own against AIG's 22.3% "Excess", a gap we report
+    # rather than force. Shares are per vehicle.
     s = sheet(plan, "Household")
     hh = []
     for lv, p in zip(s["levels"], s["distribution"]):
-        d, v = (int(x) for x in lv.split("_"))
+        v, d = (int(x) for x in lv.split("_"))
         if p > 0:
             hh.append({"drivers": d, "vehicles": v, "vehicle_share": round(p, 6)})
 
@@ -214,12 +284,17 @@ def build(plan: dict, fre: dict) -> dict:
         "units": ["policy", "driver", "vehicle"],
         "policy_terms_months": [6, 12],
         "coverages": coverages,
-        "household": {"source": AIG + "; levels read as drivers_vehicles", "levels": hh},
+        "household": {"source": AIG + "; levels read as vehicles_drivers (multi-car discount pattern)", "levels": hh},
         "reference_shares": {
             "source": AIG + "; reported next to the book, not forced",
             "excess_vehicle": round(sheet(plan, "Marital")["distribution"][0], 4),
             "good_driver": round(sheet(plan, "GDD")["distribution"][1], 4),
+            # occasional drivers' share of vehicles that have a driver of their own
+            "occasional_driver": round(
+                sum(p for lv, p in zip(sheet(plan, "Driver Type")["levels"], sheet(plan, "Driver Type")["distribution"])
+                    if lv.startswith("O_")) / (1 - sheet(plan, "Driver Type")["distribution"][0]), 4),
         },
+        "manual": manual_template(plan),
         "latent_factors": {
             "household_age": "policy: how established the household is",
             "location": "policy: how dense the garaging location is",

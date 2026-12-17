@@ -153,11 +153,13 @@ California personal auto. Everything it produces is labelled synthetic.
 |---|---|---|
 | 1. Configure a carrier | built | `synth/config.py`, `synth/templates/ca_personal_auto.json`, `synth/carriers/ca_auto_example.json` |
 | 2. Draw the book | built | `synth/book.py` |
-| 3-10 | not yet | calibration data for 5 and 6 is in `synth/data/` |
+| 3. Rating manual and history | built | `synth/manual.py` |
+| 4-10 | not yet | calibration data for 5 and 6 is in `synth/data/` |
 
 ```bash
 pip install -e ".[dev,synth]"
-python -m ferguson_ratemaking.synth.book ca_auto_example out/   # 20,000 policies in ~3 s
+python -m ferguson_ratemaking.synth.book ca_auto_example out/     # 20,000 policies in ~3 s
+python -m ferguson_ratemaking.synth.manual ca_auto_example out/   # manual versions + rate changes
 ```
 
 writes `book_policies.csv`, `book_drivers.csv`, `book_vehicles.csv` (one
@@ -176,7 +178,16 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
   The check passes (total variation distance under 0.01 + twice the sampling
   noise) for 500 to 500,000 policies.
 * **Known gaps** reported, not forced: vehicles with no driver of their own
-  are 19% vs AIG's 22% "Excess"; good driver share 94% vs AIG's 91%.
+  are 5% vs AIG's 22% "Excess" (AIG's household levels are read as
+  vehicles_drivers because the relativities fall like a multi-car discount);
+  good driver share 94% vs AIG's 91%.
+* **Manual** (step 3): AIG's rating order (manual Ed. 07-18, Rule 7), limit
+  and deductible factors (Rule 8) and Exhibit 4 relativities, nudged so the
+  carrier is not a copy; whole-dollar base rates solved to average premium
+  targets (placeholders until NAIC figures arrive). History is built backwards
+  from today; each change's size is measured by re-rating the book. A fast
+  rater prices the whole book and ties out to the engine's `RatingPlan` to the
+  cent.
 * **Calibration data** (`scripts/fetch_calibration_data.py`): CPI medical,
   auto repair, used cars and all items (BLS via FRED, monthly from 1985), and
   Schedule P private passenger auto link ratio and loss ratio percentiles by

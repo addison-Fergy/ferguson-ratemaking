@@ -131,7 +131,7 @@ def _draw_pool(t: LineTemplate, n_policies: int, rng: np.random.Generator):
     # vehicles in turn; vehicles beyond the driver count are Excess (rated on
     # the principal driver's record); when drivers outnumber vehicles, the least
     # experienced extra driver is rated as occasional on the last vehicle if less
-    # experienced than its principal.
+    # experienced than its principal (thinned to the filed occasional share).
     veh = pd.DataFrame({"pool_id": np.repeat(pol.pool_id.values, n_veh)})
     veh["vehicle_no"] = veh.groupby("pool_id").cumcount()
     drv = drv.sort_values(["pool_id", "_experience"], ascending=[True, False]).reset_index(drop=True)
@@ -149,6 +149,11 @@ def _draw_pool(t: LineTemplate, n_policies: int, rng: np.random.Generator):
     occ = (d_of > v_of) & (veh.vehicle_no.values == v_of - 1)
     y = youngest.loc[veh.pool_id.values].reset_index(drop=True)
     occ &= (y._experience.values < rated._experience.values)
+    # thin the candidates so occasional ratings match the filed share
+    want = t.raw.get("reference_shares", {}).get("occasional_driver")
+    if want is not None and occ.sum() > 0:
+        keep = min(1.0, want * (~excess).sum() / occ.sum())
+        occ &= rng.random(len(occ)) < keep
     rated.loc[occ] = y.loc[occ, rated.columns].values
     veh["rated_driver_no"] = rated.driver_no.values
     veh["driver_kind"] = np.where(excess, "Excess", np.where(occ, "O", "P"))
@@ -161,6 +166,8 @@ def _draw_pool(t: LineTemplate, n_policies: int, rng: np.random.Generator):
                           for k, yl in zip(veh.driver_kind, veh.years_licensed)]
     for v in by_unit["policy"]:
         veh[v.name] = pol[v.name].values[veh.pool_id.values]
+    # household rating level, vehicles_drivers as AIG's manual keys it (capped at 6)
+    veh["household"] = [f"{min(a, 6)}_{min(b, 6)}" for a, b in zip(v_of, d_of)]
 
     veh_f = {"household_age": pol_f["household_age"][veh.pool_id.values],
              "location": pol_f["location"][veh.pool_id.values],
@@ -301,7 +308,7 @@ def draw_book(carrier: CarrierConfig, template: LineTemplate, pool_factor: int =
         [x.name for x in template.variables if x.unit == "policy"]
     driver_cols = ["policy_id", "driver_id"] + [x.name for x in template.variables if x.unit == "driver"] + \
         ["good_driver", "mature_driver"]
-    vehicle_cols = ["policy_id", "vehicle_id", "rated_driver_id", "driver_type", "excess"] + \
+    vehicle_cols = ["policy_id", "vehicle_id", "rated_driver_id", "driver_type", "excess", "household"] + \
         [x.name for x in template.variables if x.unit in ("driver", "vehicle")] + \
         ["good_driver", "mature_driver"] + [x.name for x in template.variables if x.unit == "policy"] + \
         [f"has_{c['code']}" for c in template.coverages]
