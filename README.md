@@ -142,6 +142,46 @@ development: predicting the hidden 1997 diagonal from 1988-1996 data lands
 within 5% for about 95% of private passenger auto companies and about half
 of other liability companies.
 
+## Synthetic carrier generator (`ferguson_ratemaking.synth`)
+
+A fictional carrier built from one hidden "truth", rendered into the files a
+carrier would send us, with planted defects and an answer key. The plan is
+section 4.5 of the data model doc ("The generator step by step"). First line:
+California personal auto. Everything it produces is labelled synthetic.
+
+| Step | Status | Code |
+|---|---|---|
+| 1. Configure a carrier | built | `synth/config.py`, `synth/templates/ca_personal_auto.json`, `synth/carriers/ca_auto_example.json` |
+| 2. Draw the book | built | `synth/book.py` |
+| 3-10 | not yet | calibration data for 5 and 6 is in `synth/data/` |
+
+```bash
+pip install -e ".[dev,synth]"
+python -m ferguson_ratemaking.synth.book ca_auto_example out/   # 20,000 policies in ~3 s
+```
+
+writes `book_policies.csv`, `book_drivers.csv`, `book_vehicles.csv` (one
+row per rated vehicle with its rated driver's fields), `book_calibration.json`
+(mix check, IPU convergence, facts) and `carrier.json`.
+
+* **Line template** (`scripts/build_ca_auto_template.py` rebuilds it): target
+  mix for 18 rating variables from AIG's CA class plan Exhibit 4 (SERFF
+  APCG-131307583, exposure by level), copula loadings and the vehicle age mix
+  from freMTPL2, coverage take-up from AIG exposure by coverage. Values marked
+  `assumed` (limits, deductibles, some loadings) are ours to review.
+* **Book**: Gaussian copula over household, location, driver experience and
+  vehicle age scores; iterative proportional updating (Ye et al. 2009)
+  reweights whole households so every checked variable's per-vehicle mix
+  matches the exhibit; households are then selected without replacement.
+  The check passes (total variation distance under 0.01 + twice the sampling
+  noise) for 500 to 500,000 policies.
+* **Known gaps** reported, not forced: vehicles with no driver of their own
+  are 19% vs AIG's 22% "Excess"; good driver share 94% vs AIG's 91%.
+* **Calibration data** (`scripts/fetch_calibration_data.py`): CPI medical,
+  auto repair, used cars and all items (BLS via FRED, monthly from 1985), and
+  Schedule P private passenger auto link ratio and loss ratio percentiles by
+  company size (181 companies, AY 1988-2007).
+
 ## Rules this codebase follows
 
 1. **Pure functions.** No I/O, no clock, no randomness, no global state.

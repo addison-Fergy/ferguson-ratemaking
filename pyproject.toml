@@ -9,6 +9,8 @@ dependencies = []
 dev = ["pytest>=8", "hypothesis>=6"]
 # independent cross-checks: statsmodels / glum GLMs, spreadsheet recomputation
 crosscheck = ["numpy", "statsmodels", "glum", "openpyxl", "pyreadr"]
+# synthetic carrier generator (ferguson_ratemaking.synth)
+synth = ["numpy", "pandas", "scipy"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -16,6 +18,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"ferguson_ratemaking.synth" = ["templates/*.json", "carriers/*.json", "data/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
