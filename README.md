@@ -156,7 +156,8 @@ California personal auto. Everything it produces is labelled synthetic.
 | 3. Rating manual and history | built | `synth/manual.py` |
 | 4. Policy lifecycle | built | `synth/lifecycle.py` |
 | 5. True risk and claims | built | `synth/risk.py` |
-| 6-10 | not yet | calibration data for 6 is in `synth/data/` |
+| 6. Claim development | built | `synth/develop.py` |
+| 7-10 | not yet | |
 
 ```bash
 pip install -e ".[dev,synth]"
@@ -164,6 +165,7 @@ python -m ferguson_ratemaking.synth.book ca_auto_example out/     # 20,000 polic
 python -m ferguson_ratemaking.synth.manual ca_auto_example out/   # manual versions + rate changes
 python -m ferguson_ratemaking.synth.lifecycle ca_auto_example out/  # every premium transaction, ~3 min
 python -m ferguson_ratemaking.synth.risk ca_auto_example out/       # steps 2-5: every claim at ultimate, ~4 min
+python -m ferguson_ratemaking.synth.develop ca_auto_example out/    # steps 2-6: claim histories + triangles, ~5 min
 ```
 
 writes `book_policies.csv`, `book_drivers.csv`, `book_vehicles.csv` (one
@@ -218,6 +220,17 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
   premium), `true_trend_index.csv`, `true_risk.json`, `claims_checks.json`
   (book frequency/severity vs Fast Track 2023, liability loss ratios vs
   Schedule P peers).
+* **Claim development** (step 6, SynthETIC-style): report delay (with a late
+  tail), settlement time growing with claim size, partial payments, case
+  reserves that start low on injury coverages and firm up, claims closed
+  without payment. Paid always ends at the step 5 ultimate. Outputs
+  `claims_register.csv`, `claim_events.csv.gz` and `triangles_annual.csv`
+  (paid/case/incurred loss and DCC, reported and closed counts by coverage,
+  cat flag, accident year and age at the valuation date). Example liability
+  link ratios: paid 2.01 / 1.22 / 1.10 / 1.05, incurred 1.14 / 1.03 / 1.01,
+  inside Schedule P peers' p10-p90 (medians 1.74 / 1.21 / 1.09 / 1.04 and
+  1.14 / 1.03 / 1.01); BI paid 3.5 / 1.47 / 1.19 vs CSAA's California 4.7 /
+  1.49 / 1.12.
 * **Calibration data** (`scripts/fetch_calibration_data.py`): CPI medical,
   auto repair, used cars and all items (BLS via FRED, monthly from 1985), and
   Schedule P private passenger auto link ratio and loss ratio percentiles by

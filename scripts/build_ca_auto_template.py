@@ -245,6 +245,39 @@ def risk_template() -> dict:
     }
 
 
+def development_template() -> dict:
+    """Settings for step 6, how each claim develops. Calibrated by hand so the triangles' link ratios sit near
+    CSAA's California selections (BI, PD) and Schedule P peers (liability combined); the rest is assumed."""
+    return {
+        "report_delay_days": {
+            "values": {"BI": [30, 0.10, 240], "PD": [6, 0.08, 150], "MP": [25, 0.05, 180], "UM": [45, 0.15, 300],
+                       "Comp": [4, 0.02, 60], "Coll": [3, 0.02, 60]},
+            "note": "exponential mean days, share reported late, late mean days (assumed)"},
+        "closed_without_payment_share": {
+            "values": {"BI": 0.30, "PD": 0.12, "MP": 0.20, "UM": 0.35, "Comp": 0.10, "Coll": 0.06},
+            "note": "extra reported claims that close with no payment, as a share of paying claims (assumed)"},
+        "settlement_days": {
+            "values": {"BI": [480, 0.9, 0.3], "PD": [70, 1.0, 0.2], "MP": [150, 0.8, 0.2],
+                       "UM": [500, 0.8, 0.25], "Comp": [15, 0.8, 0.1], "Coll": [20, 0.8, 0.1]},
+            "note": "lognormal median days from report to final payment for a median-sized claim, sigma, and "
+                    "how strongly bigger claims take longer (power of size over median)"},
+        "zero_close_days": {"values": {"BI": 150, "PD": 40, "MP": 60, "UM": 200, "Comp": 30, "Coll": 30},
+                            "note": "median days from report to closing without payment (lognormal sigma 0.8)"},
+        "extra_payments": {"values": {"BI": 0.6, "PD": 0.3, "MP": 1.5, "UM": 1.2, "Comp": 0.1, "Coll": 0.2},
+                           "note": "Poisson mean number of partial payments before the final one"},
+        "case_reserve": {
+            "values": {"BI": [0.78, 0.8], "PD": [0.85, 0.5], "MP": [0.9, 0.6], "UM": [0.85, 0.8],
+                         "Comp": [1.0, 0.4], "Coll": [1.0, 0.4]},
+            "note": "first case estimate = true remaining x lognormal(mean, sd); each later estimate moves the "
+                    "mean toward 1 and shrinks the sd as payments are made (assumed)"},
+        "benchmarks": {
+            "csaa_paid_ldf": {"BI": [4.673, 1.491, 1.123, 1.056, 1.017, 1.001], "PD": [1.443, 1.021, 1.009, 1.0]},
+            "csaa_incurred_ldf": {"BI": [1.203, 1.065, 1.025, 1.015, 0.994, 0.997], "PD": [1.198, 1.012, 1.002, 1.0]},
+            "source": "CSAA SERFF WSUN-134134042, CDI standard exhibit 7, selected 3-year weighted loss & DCC "
+                      "factors 12-24 onward"},
+    }
+
+
 def build(plan: dict, fre: dict) -> dict:
     variables = []
 
@@ -371,6 +404,7 @@ def build(plan: dict, fre: dict) -> dict:
         },
         "manual": manual_template(plan),
         "risk": risk_template(),
+        "development": development_template(),
         "latent_factors": {
             "household_age": "policy: how established the household is",
             "location": "policy: how dense the garaging location is",
