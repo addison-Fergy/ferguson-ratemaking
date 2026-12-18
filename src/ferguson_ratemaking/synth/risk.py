@@ -18,8 +18,9 @@ How (data model doc, section 4.5, step 5):
   Statutory and limit/deductible factors do not enter: limits and deductibles
   act on each claim directly.
 * **Trend.** Frequency and severity follow California's own path from ISO
-  Fast Track (2017-2023, in a public CSAA filing): the 2020-21 drop in claim
-  frequency, the 2021-23 jump in severity. Past 2023, frequency carries on at
+  Fast Track (2017-2023 from a public CSAA filing; BI and PD to 2025 Q1 from
+  Wawanesa's): the 2020-21 drop in claim
+  frequency, the 2021-23 jump in severity. Past the data, frequency carries on at
   its last two-year trend (held within plus or minus 3% a year) and severity
   follows its CPI component plus the series' own excess over CPI since 2019.
 * **Levels.** Paid severity at the base date (mid latest year) is the Fast
@@ -124,11 +125,13 @@ def trend_indices(rsk: dict, start: date, end: date) -> pd.DataFrame:
     for cov, src in rsk["trend_source"].items():
         if cov == "source":
             continue
-        f = iso[f"{src}_frequency_per_100"].rolling(4, center=True, min_periods=2).mean() / 100
-        s = iso[f"{src}_severity"].rolling(4, center=True, min_periods=2).mean()
+        fcol, scol = f"{src}_frequency_per_100", f"{src}_severity"
+        sub = iso[["quarter_ending", "mid", fcol, scol]].dropna().reset_index(drop=True)  # series end at different dates
+        f = sub[fcol].rolling(4, center=True, min_periods=2).mean() / 100
+        s = sub[scol].rolling(4, center=True, min_periods=2).mean()
         if cov in rsk["paid_severity_2023q4"]:
-            s = s * rsk["paid_severity_2023q4"][cov] / s.iloc[-1]
-        x = _days(iso.mid)
+            s = s * rsk["paid_severity_2023q4"][cov] / float(s[sub.quarter_ending == "2023Q4"].iloc[0])
+        x = _days(sub.mid)
         m = _days(months)
         fl = np.exp(np.interp(m, x, np.log(f.to_numpy())))
         sl = np.exp(np.interp(m, x, np.log(s.to_numpy())))
@@ -141,7 +144,7 @@ def trend_indices(rsk: dict, start: date, end: date) -> pd.DataFrame:
         cx = _days(comp.index)
         cpi_at = np.interp(m, cx, comp.to_numpy())
         cpi_last = float(np.interp(x[-1], cx, comp.to_numpy()))
-        first19 = int(np.argmax(iso.mid.dt.year.to_numpy() >= 2019))
+        first19 = int(np.argmax(sub.mid.dt.year.to_numpy() >= 2019))
         span = (x[-1] - x[first19]) / 365.0
         cpi_19 = float(np.interp(x[first19], cx, comp.to_numpy()))
         excess = (np.log(s.iloc[-1] / s.iloc[first19]) - np.log(cpi_last / cpi_19)) / span

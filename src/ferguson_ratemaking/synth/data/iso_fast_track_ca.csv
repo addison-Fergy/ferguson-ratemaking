@@ -1,6 +1,7 @@
 # ISO Fast Track, California private passenger auto, single calendar quarters: paid claims per 100 earned car-years and paid loss per paid claim.
 # Source: CSAA General Insurance Co. rate filing SERFF WSUN-134134042, CDI standard exhibit 8.
 # CSAA's own rolling four quarters to 2023Q4: medical payments paid severity 3059.12, uninsured motorist BI 21674.53.
+# BI and PD after 2023Q4: Wawanesa General Insurance Co. rate filing SERFF WAWA-134754803, CDI standard exhibit 8 (Comp and Coll not shown there).
 quarter_ending,BI_frequency_per_100,BI_severity,PD_frequency_per_100,PD_severity,Comp_frequency_per_100,Comp_severity,Coll_frequency_per_100,Coll_severity
 2017Q2,0.9224,16207.31,4.1794,3698.62,4.7312,1401.65,7.5228,3819.78
 2017Q3,0.8843,16791.04,4.1051,3736.87,4.5074,1437.53,7.4131,3866.99
@@ -29,3 +30,8 @@ quarter_ending,BI_frequency_per_100,BI_severity,PD_frequency_per_100,PD_severity
 2023Q2,0.7746,26531.18,3.0189,6177.6,5.9455,2444.38,6.8053,6230.66
 2023Q3,0.7826,26863.03,2.9596,6276.16,5.5329,2590.92,6.6796,6251.66
 2023Q4,0.8059,27617.54,2.9626,6314.54,4.786,2878.87,6.6052,6458.05
+2024Q1,0.8212,30937.44,3.0651,6455.3,,,,
+2024Q2,0.8562,29252.95,3.1049,6412.92,,,,
+2024Q3,0.8688,29331.62,3.0591,6349.21,,,,
+2024Q4,0.8841,32081.08,2.9345,6356.86,,,,
+2025Q1,0.8911,30911.57,2.9752,6545.21,,,,

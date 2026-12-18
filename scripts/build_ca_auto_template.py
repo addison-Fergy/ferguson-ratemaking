@@ -51,6 +51,8 @@ FREMTPL_RECORDED = {
 
 # California Casualty Indemnity Exchange, CA PPA class plan 2025, SERFF
 # CALC-134242288 (CDI CA-24-A-CP-108), a mass-market book (456,023 BI car-years).
+PGAC_DED = ("SERFF PGAC-133597737 (Permanent General CA PPA class plan 2023), Supporting Exhibits "
+            "COMP DED / COLL DED, blended with an assumed standard-market mix")
 CALCAS = "SERFF CALC-134242288 (California Casualty CA PPA class plan 2025)"
 # Exhibit 6A sheet NDNV, BI exposure by drivers_vehicles (labelled; "4" = 4 or more).
 CALCAS_HOUSEHOLD = {"1_1": 0.164471, "1_2": 0.060119, "1_3": 0.013442, "1_4": 0.021307, "2_1": 0.034836,
@@ -404,8 +406,12 @@ def build(plan: dict, fre: dict) -> dict:
                               CALCAS + ", Exhibit 6B BI_Grp (premium / current factor); 250/500 stands for 250/500 and up",
                               loadings={"household_age": 0.3}, note="Loading assumed: established households buy higher limits."))
     variables.append(variable("physical_damage_deductible", "vehicle", ["250", "500", "1000"],
-                              [0.20, 0.55, 0.25], "assumed", loadings={"vehicle_age": 0.3},
-                              note="Comp and collision deductible. Older cars carry higher deductibles."))
+                              [0.10, 0.50, 0.40], PGAC_DED, loadings={"vehicle_age": 0.3},
+                              note="Comp and collision deductible. Permanent General's non-standard book (exposure = "
+                                   "on-level premium / current factor) is about 2% $250, 28% $500, 3% $750, 62% $1,000, "
+                                   "5% $2,000 for both coverages; blended half and half with a standard-market guess "
+                                   "(20/55/25) and folded onto the manual's three deductibles. Older cars carry higher "
+                                   "deductibles (loading assumed)."))
 
     # Household: California Casualty's labelled drivers_vehicles mix (mass market).
     # AIG's own household factors are keyed vehicles_drivers: they fall as the

@@ -213,7 +213,8 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
   4's earned car-years). True relativities are the current manual's with
   planted gaps (young drivers, low mileage, best/worst territory bands), the
   answer key's "truth". Frequency and severity follow California's ISO Fast
-  Track path 2017-2023 (from CSAA's public filing WSUN-134134042, extracted by
+  Track path 2017-2023 (CSAA WSUN-134134042; BI and PD to 2025 Q1 from Wawanesa
+  WAWA-134754803; extracted by
   `scripts/extract_iso_fast_track.py`), extended with CPI. Paid severity at
   mid-2025 hits Fast Track; base frequency is solved so the latest year's
   loss and DCC ratio at current rates hits the template target. Poisson

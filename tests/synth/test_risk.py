@@ -43,10 +43,13 @@ def test_trend_follows_california(run):
     at = lambda col, d: float(ix.loc[pd.Timestamp(d) + pd.Timedelta(days=14), col])  # noqa: E731
     assert at("frequency_PD", "2021-01-01") < 0.7 * at("frequency_PD", "2019-07-01")   # 2020-21 drop
     assert at("severity_Coll", "2023-07-01") > 1.3 * at("severity_Coll", "2020-07-01")  # 2021-23 repair costs
-    # past the data: frequency within +-3% a year, severity no faster than CPI + 5%
-    for cov in ("BI", "PD", "Comp", "Coll"):
+    # past the data (Comp and Coll end in 2023): frequency within +-3% a year
+    for cov in ("Comp", "Coll"):
         g = at(f"frequency_{cov}", "2025-07-01") / at(f"frequency_{cov}", "2024-07-01")
         assert 0.97 - 1e-9 <= g <= 1.03 + 1e-9
+    # BI and PD follow Wawanesa's Fast Track quarters through 2025 Q1
+    assert 28_000 < at("severity_BI", "2024-08-01") < 33_000
+    assert at("frequency_BI", "2024-08-01") > at("frequency_BI", "2022-08-01")
     assert not ix.isna().any().any()
 
 

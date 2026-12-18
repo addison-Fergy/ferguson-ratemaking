@@ -3653,11 +3653,11 @@
     "1000"
    ],
    "target": [
-    0.2,
-    0.55,
-    0.25
+    0.1,
+    0.5,
+    0.4
    ],
-   "source": "assumed",
+   "source": "SERFF PGAC-133597737 (Permanent General CA PPA class plan 2023), Supporting Exhibits COMP DED / COLL DED, blended with an assumed standard-market mix",
    "order": [
     "250",
     "500",
@@ -3666,7 +3666,7 @@
    "loadings": {
     "vehicle_age": 0.3
    },
-   "note": "Comp and collision deductible. Older cars carry higher deductibles."
+   "note": "Comp and collision deductible. Permanent General's non-standard book (exposure = on-level premium / current factor) is about 2% $250, 28% $500, 3% $750, 62% $1,000, 5% $2,000 for both coverages; blended half and half with a standard-market guess (20/55/25) and folded onto the manual's three deductibles. Older cars carry higher deductibles (loading assumed)."
   }
  ]
 }
