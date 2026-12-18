@@ -130,7 +130,15 @@ def wide_triangle(tri: pd.DataFrame, measure: str) -> pd.DataFrame:
 def p1(tr: Truth, out: Path, pieces: pd.DataFrame, onlevel: pd.DataFrame) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     tr.life.transactions.to_csv(out / "policy_transactions.csv.gz", index=False)
-    tr.dev.register.drop(columns=["ground_up", "status_at_valuation"]).to_csv(out / "claims.csv", index=False)
+    # the carrier only knows claims reported by the valuation date, and not their ultimate cost or future closure
+    reg = tr.dev.register
+    reg = reg[pd.to_datetime(reg.report_date) <= pd.Timestamp(tr.dev.valuation)].copy()
+    still_open = pd.to_datetime(reg.close_date) > pd.Timestamp(tr.dev.valuation)
+    reg["status"] = np.where(still_open, "open", "closed")
+    reg["close_date"] = reg.close_date.astype(object).where(~still_open, None)
+    reg["with_payment"] = reg.with_payment.astype(object).where(~still_open, None)
+    reg.drop(columns=["ground_up", "status_at_valuation", "ultimate_loss", "ultimate_dcc"]).to_csv(
+        out / "claims.csv", index=False)
     tr.dev.events[tr.dev.events.event_date <= tr.dev.valuation].to_csv(out / "claim_transactions.csv.gz",
                                                                         index=False)
     inf = in_force(pieces, tr.dev.valuation, tr.life.coverages)
@@ -330,9 +338,8 @@ def p7(tr: Truth, out: Path, pieces: pd.DataFrame, inc: pd.DataFrame, pe_y: pd.D
     return lc
 
 
-def manual_files(tr: Truth, out: Path) -> None:
-    out.mkdir(parents=True, exist_ok=True)
-    m = tr.manuals[-1]
+def manual_sheets(m: Manual) -> dict[str, pd.DataFrame]:
+    """The manual as one table per sheet or page: base rates, algorithm, each factor table, limits, deductibles."""
     sheets = {"Base Rates": pd.DataFrame([m.base_rates]),
               "Algorithm": pd.DataFrame({"step": range(1, len(m.rating_order) + 1), "table": m.rating_order,
                                          "operation": "multiply",
@@ -343,6 +350,13 @@ def manual_files(tr: Truth, out: Path) -> None:
             sheets[name] = pd.DataFrame(m.tables[name]).rename_axis("level").reset_index()
     sheets["Limits"] = pd.DataFrame(m.limit_factors).rename_axis("limit").reset_index()
     sheets["Deductibles"] = pd.DataFrame(m.deductible_factors).rename_axis("deductible").reset_index()
+    return sheets
+
+
+def manual_files(tr: Truth, out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    m = tr.manuals[-1]
+    sheets = manual_sheets(m)
     with pd.ExcelWriter(out / f"rating_manual_v{m.version}.xlsx", engine="openpyxl") as x:
         for k, df in sheets.items():
             df.to_excel(x, sheet_name=k[:31], index=False)

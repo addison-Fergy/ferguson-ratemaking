@@ -67,3 +67,13 @@ def test_reproducible(run, tmp_path):
     for name in ("P3_aggregates/triangles_annual_long.csv", "P7_bureau/bureau_loss_costs.csv",
                  "P4_bordereau_loss_runs/policy_bordereau.csv"):
         assert (out / name).read_bytes() == (tmp_path / name).read_bytes()
+
+
+def test_full_detail_claims_hold_only_what_the_carrier_knows(run):
+    tr, out, _ = run
+    c = pd.read_csv(out / "P1_full_detail" / "claims.csv")
+    end = str(tr.dev.valuation)
+    assert not {"ultimate_loss", "ultimate_dcc", "ground_up"} & set(c.columns)
+    assert (c.report_date <= end).all()
+    assert (c.close_date.dropna() <= end).all()
+    assert ((c.status == "open") == c.close_date.isna()).all()

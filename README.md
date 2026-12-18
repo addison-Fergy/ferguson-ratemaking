@@ -159,7 +159,8 @@ California personal auto. Everything it produces is labelled synthetic.
 | 6. Claim development | built | `synth/develop.py` |
 | 7. Expenses and investment income | built | `synth/finance.py` |
 | 8. Render the seven packages | built | `synth/render.py` |
-| 9-10 | not yet | |
+| 9. Messy copies and planted defects | built | `synth/messy.py` |
+| 10. Answer key | not yet | |
 
 ```bash
 pip install -e ".[dev,synth]"
@@ -170,6 +171,7 @@ python -m ferguson_ratemaking.synth.risk ca_auto_example out/       # steps 2-5:
 python -m ferguson_ratemaking.synth.develop ca_auto_example out/    # steps 2-6: claim histories + triangles, ~5 min
 python -m ferguson_ratemaking.synth.finance ca_auto_example out/    # steps 2-7: + expenses and yields, ~5 min
 python -m ferguson_ratemaking.synth.render ca_auto_example packages/ # steps 2-8: the seven packages, ~6 min
+python -m ferguson_ratemaking.synth.messy packages/ out/ messy/      # step 9: messy copy + defect log, ~1 min
 ```
 
 writes `book_policies.csv`, `book_drivers.csv`, `book_vehicles.csv` (one
@@ -255,7 +257,20 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
   year, P7 bureau-style loss costs by territory band with the carrier's
   expenses and experience, and the manual as Excel and PDF.
   `render_checks.json` reconciles every package against P1 (all ties within
-  rounding; P5 ultimates within 0.02% of the true ultimates on the example).
+  rounding; P5 chain-ladder ultimates within about 1.5% of the true ultimates on the example).
+* **Messy copies** (step 9): a second copy of the packages in each carrier's
+  own house style (system column names such as `CLM_NBR` and `PD_LOSS_AMT` in
+  P1, TPA loss-run headings in P4, `Prem Earned` in P2, wide triangles one tab
+  per coverage with merged titles and $000s in P3, `LDF` meaning
+  age-to-ultimate in P5; dates as `20250131` or `01/31/2025`; coded values such
+  as `OTC` and `CN`) with one planted defect of each type in the data model
+  doc's catalogue: duplicate claims (some renumbered), a catastrophe left
+  uncoded, cancellations booked with positive return premium, old closed claims
+  purged from later loss runs, net premium under a "direct" heading,
+  territory codes renumbered mid-history, and one stale manual page. The
+  `_answer_key` folder logs every defect (`defect_log.csv`, keys in
+  `defect_rows.csv`, effect on totals), every label (`column_map.csv`) and
+  every recoded value (`code_map.csv`). The clean copy is never changed.
 * **Calibration data** (`scripts/fetch_calibration_data.py`): CPI medical,
   auto repair, used cars and all items (BLS via FRED, monthly from 1985), and
   Treasury yields (FRED), Schedule P private passenger auto link ratio and loss ratio percentiles by
