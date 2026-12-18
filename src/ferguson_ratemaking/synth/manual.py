@@ -64,7 +64,7 @@ class Manual:
         return list(self.base_rates)
 
     def to_dict(self) -> dict:
-        d = self.__dict__.copy()
+        d = {k: v for k, v in self.__dict__.items() if not k.startswith("_")}
         d["effective_date"] = self.effective_date.isoformat()
         return d
 
@@ -115,21 +115,50 @@ def _factor_columns(manual: Manual, cov: str) -> list[tuple[str, dict]]:
     return cols
 
 
+def _compiled(manual: Manual) -> tuple[dict, dict]:
+    """Factor tables as arrays, built once per manual object.
+
+    Returns (vocabularies, steps): each rated column's levels across all
+    coverages as a ``pd.Index``, and per coverage the (column, factors) steps
+    with factors aligned to that vocabulary (NaN where a coverage has no entry).
+    """
+    cache = manual.__dict__.get("_compiled_cache")
+    if cache is None:
+        vocab: dict[str, list] = {}
+        for cov in manual.coverages:
+            for col, table in _factor_columns(manual, cov):
+                vocab.setdefault(col, [])
+                vocab[col] += [k for k in table if k not in vocab[col]]
+        index = {col: pd.Index(keys) for col, keys in vocab.items()}
+        steps = {cov: [(col, np.array([table.get(k, np.nan) for k in vocab[col]], float))
+                       for col, table in _factor_columns(manual, cov)] for cov in manual.coverages}
+        cache = (index, steps)
+        manual.__dict__["_compiled_cache"] = cache
+    return cache
+
+
 def rate_vehicles(manual: Manual, vehicles: pd.DataFrame) -> pd.DataFrame:
-    """Annual premium per vehicle and coverage (0 where the coverage is not carried)."""
-    out = pd.DataFrame(index=vehicles.index)
-    for cov in manual.coverages:
+    """Annual premium per vehicle and coverage (0 where the coverage is not carried).
+
+    Same arithmetic as the manual's ``RatingPlan`` (penny rounding after each
+    factor, whole dollars at the end), on whole columns at once.
+    """
+    index, steps = _compiled(manual)
+    codes = {col: idx.get_indexer(vehicles[col].astype(str).to_numpy()) for col, idx in index.items()}
+    out = {}
+    for cov, cov_steps in steps.items():
         has = vehicles[f"has_{cov}"].to_numpy(bool)
         prem = np.full(len(vehicles), float(manual.base_rates[cov]))
-        for col, table in _factor_columns(manual, cov):
-            keys = vehicles[col].astype(str).to_numpy()
-            f = pd.Series(keys).map(table).to_numpy(float)
+        for col, factors in cov_steps:
+            c = codes[col]
+            f = np.where(c >= 0, factors[np.clip(c, 0, None)], np.nan)
             missing = has & np.isnan(f)
             if missing.any():
-                raise KeyError(f"{cov} {col}: no factor for {sorted(set(keys[missing]))[:5]}")
+                bad = sorted(set(vehicles[col].astype(str).to_numpy()[missing]))[:5]
+                raise KeyError(f"{cov} {col}: no factor for {bad}")
             prem = _round(prem * np.nan_to_num(f, nan=1.0), manual.step_decimals)
         out[cov] = np.where(has, _round(prem, manual.final_decimals), 0.0)
-    return out
+    return pd.DataFrame(out, index=vehicles.index)
 
 
 def tie_out_sample(manual: Manual, vehicles: pd.DataFrame, n: int = 300, seed: int = 0) -> int:
@@ -212,6 +241,7 @@ def build_history(carrier: CarrierConfig, t: LineTemplate, book: Book) -> tuple[
         moved = [] if rng.random() < 0.5 else \
             sorted(str(x) for x in rng.choice(movable, size=int(rng.integers(1, 4)), replace=False))
         older = deepcopy(newer)
+        older.__dict__.pop("_compiled_cache", None)  # tables change below; never reuse the newer manual's arrays
         older.version = k - 1
         older.effective_date = dates[k - 2] if k >= 2 else carrier.history_start
         for name in moved:  # the older manual had different relativities for these tables

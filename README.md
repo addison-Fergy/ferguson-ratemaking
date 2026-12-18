@@ -154,12 +154,14 @@ California personal auto. Everything it produces is labelled synthetic.
 | 1. Configure a carrier | built | `synth/config.py`, `synth/templates/ca_personal_auto.json`, `synth/carriers/ca_auto_example.json` |
 | 2. Draw the book | built | `synth/book.py` |
 | 3. Rating manual and history | built | `synth/manual.py` |
-| 4-10 | not yet | calibration data for 5 and 6 is in `synth/data/` |
+| 4. Policy lifecycle | built | `synth/lifecycle.py` |
+| 5-10 | not yet | calibration data for 5 and 6 is in `synth/data/` |
 
 ```bash
 pip install -e ".[dev,synth]"
 python -m ferguson_ratemaking.synth.book ca_auto_example out/     # 20,000 policies in ~3 s
 python -m ferguson_ratemaking.synth.manual ca_auto_example out/   # manual versions + rate changes
+python -m ferguson_ratemaking.synth.lifecycle ca_auto_example out/  # every premium transaction, ~3 min
 ```
 
 writes `book_policies.csv`, `book_drivers.csv`, `book_vehicles.csv` (one
@@ -189,6 +191,15 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
   from today; each change's size is measured by re-rating the book. A fast
   rater prices the whole book and ties out to the engine's `RatingPlan` to the
   cent.
+* **Lifecycle** (step 4): month by month over the history; renewals (annual
+  retention, per-term for 6-month policies, lower after big price rises),
+  licence years, vehicle age and persistency advance at renewal; add/remove
+  vehicle, move, deductible change, cancellations (insured, non-payment) and
+  reinstatements at assumed monthly rates; new business to the growth target
+  with a spring peak. Each row carries its characteristics, annual premium
+  after the transaction and written premium; re-rating any row on its manual
+  version gives the booked amount to the cent. `summarise` gives written and
+  earned premium and exposures by year or quarter.
 * **Calibration data** (`scripts/fetch_calibration_data.py`): CPI medical,
   auto repair, used cars and all items (BLS via FRED, monthly from 1985), and
   Schedule P private passenger auto link ratio and loss ratio percentiles by
