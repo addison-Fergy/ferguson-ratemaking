@@ -1,0 +1,14 @@
+{
+ "name": "Example Auto Co. (synthetic)",
+ "template": "ca_personal_auto",
+ "state": "CA",
+ "policies": 20000,
+ "years_history": 8,
+ "history_start": "2018-01-01",
+ "annual_growth": 0.04,
+ "retention": 0.85,
+ "rate_changes": 6,
+ "term_mix": {"6": 0.35, "12": 0.65},
+ "seed": 20261217,
+ "label": "SYNTHETIC: fictional carrier, not a real company"
+}

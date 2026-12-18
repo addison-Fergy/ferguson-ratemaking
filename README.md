@@ -142,6 +142,140 @@ development: predicting the hidden 1997 diagonal from 1988-1996 data lands
 within 5% for about 95% of private passenger auto companies and about half
 of other liability companies.
 
+## Synthetic carrier generator (`ferguson_ratemaking.synth`)
+
+A fictional carrier built from one hidden "truth", rendered into the files a
+carrier would send us, with planted defects and an answer key. The plan is
+section 4.5 of the data model doc ("The generator step by step"). First line:
+California personal auto. Everything it produces is labelled synthetic.
+
+| Step | Status | Code |
+|---|---|---|
+| 1. Configure a carrier | built | `synth/config.py`, `synth/templates/ca_personal_auto.json`, `synth/carriers/ca_auto_example.json` |
+| 2. Draw the book | built | `synth/book.py` |
+| 3. Rating manual and history | built | `synth/manual.py` |
+| 4. Policy lifecycle | built | `synth/lifecycle.py` |
+| 5. True risk and claims | built | `synth/risk.py` |
+| 6. Claim development | built | `synth/develop.py` |
+| 7. Expenses and investment income | built | `synth/finance.py` |
+| 8. Render the seven packages | built | `synth/render.py` |
+| 9. Messy copies and planted defects | built | `synth/messy.py` |
+| 10. Answer key | not yet | |
+
+```bash
+pip install -e ".[dev,synth]"
+python -m ferguson_ratemaking.synth.book ca_auto_example out/     # 20,000 policies in ~3 s
+python -m ferguson_ratemaking.synth.manual ca_auto_example out/   # manual versions + rate changes
+python -m ferguson_ratemaking.synth.lifecycle ca_auto_example out/  # every premium transaction, ~3 min
+python -m ferguson_ratemaking.synth.risk ca_auto_example out/       # steps 2-5: every claim at ultimate, ~4 min
+python -m ferguson_ratemaking.synth.develop ca_auto_example out/    # steps 2-6: claim histories + triangles, ~5 min
+python -m ferguson_ratemaking.synth.finance ca_auto_example out/    # steps 2-7: + expenses and yields, ~5 min
+python -m ferguson_ratemaking.synth.render ca_auto_example packages/ # steps 2-8: the seven packages, ~6 min
+python -m ferguson_ratemaking.synth.messy packages/ out/ messy/      # step 9: messy copy + defect log, ~1 min
+```
+
+writes `book_policies.csv`, `book_drivers.csv`, `book_vehicles.csv` (one
+row per rated vehicle with its rated driver's fields), `book_calibration.json`
+(mix check, IPU convergence, facts) and `carrier.json`.
+
+* **Line template** (`scripts/build_ca_auto_template.py` rebuilds it): target
+  mix for most rating variables from AIG's CA class plan Exhibit 4 (SERFF
+  APCG-131307583, exposure by level), copula loadings and the vehicle age mix
+  from freMTPL2, coverage take-up from AIG exposure by coverage. Values marked
+  `assumed` (limits, deductibles, some loadings) are ours to review.
+* **Book**: Gaussian copula over household, location, driver experience and
+  vehicle age scores; iterative proportional updating (Ye et al. 2009)
+  reweights whole households so every checked variable's per-vehicle mix
+  matches the exhibit; households are then selected without replacement.
+  The check passes (total variation distance under 0.01 + twice the sampling
+  noise) for 500 to 500,000 policies.
+* **Household and BI limit mix** come from California Casualty's 2025 class
+  plan (SERFF CALC-134242288, mass market, labelled drivers x vehicles), so
+  13% of vehicles have no driver of their own (California Casualty 14%; AIG's
+  high-net-worth book 22%). AIG's household factors are keyed vehicles_drivers
+  (they fall like a multi-car discount). Good driver share 94% vs AIG's 91%.
+* **Manual** (step 3): AIG's rating order (manual Ed. 07-18, Rule 7), limit
+  and deductible factors (Rule 8) and Exhibit 4 relativities, nudged so the
+  carrier is not a copy; whole-dollar base rates solved to average premium
+  targets (placeholders until NAIC figures arrive). History is built backwards
+  from today; each change's size is measured by re-rating the book. A fast
+  rater prices the whole book and ties out to the engine's `RatingPlan` to the
+  cent.
+* **Lifecycle** (step 4): month by month over the history; renewals (annual
+  retention, per-term for 6-month policies, lower after big price rises),
+  licence years, vehicle age and persistency advance at renewal; add/remove
+  vehicle, move, deductible change, cancellations (insured, non-payment) and
+  reinstatements at assumed monthly rates; new business to the growth target
+  with a spring peak. Each row carries its characteristics, annual premium
+  after the transaction and written premium; re-rating any row on its manual
+  version gives the booked amount to the cent. `summarise` gives written and
+  earned premium and exposures by year or quarter.
+* **True risk and claims** (step 5): the lifecycle is cut into pieces of
+  cover (per vehicle, transaction and accident year; they add back to step
+  4's earned car-years). True relativities are the current manual's with
+  planted gaps (young drivers, low mileage, best/worst territory bands), the
+  answer key's "truth". Frequency and severity follow California's ISO Fast
+  Track path 2017-2023 (CSAA WSUN-134134042; BI and PD to 2025 Q1 from Wawanesa
+  WAWA-134754803; extracted by
+  `scripts/extract_iso_fast_track.py`), extended with CPI. Paid severity at
+  mid-2025 hits Fast Track; base frequency is solved so the latest year's
+  loss and DCC ratio at current rates hits the template target. Poisson
+  counts with a gamma household effect, lognormal sizes, deductibles (claims
+  under them are never reported) and limits, DCC, and four comprehensive
+  catastrophe days. Outputs `claims_ultimate.csv`,
+  `true_expected_by_accident_year.csv` (expected vs simulated, with on-level
+  premium), `true_trend_index.csv`, `true_risk.json`, `claims_checks.json`
+  (book frequency/severity vs Fast Track 2023, liability loss ratios vs
+  Schedule P peers).
+* **Claim development** (step 6, SynthETIC-style): report delay (with a late
+  tail), settlement time growing with claim size, partial payments, case
+  reserves that start low on injury coverages and firm up, claims closed
+  without payment. Paid always ends at the step 5 ultimate. Outputs
+  `claims_register.csv`, `claim_events.csv.gz` and `triangles_annual.csv`
+  (paid/case/incurred loss and DCC, reported and closed counts by coverage,
+  cat flag, accident year and age at the valuation date). Example liability
+  link ratios: paid 2.01 / 1.22 / 1.10 / 1.05, incurred 1.14 / 1.03 / 1.01,
+  inside Schedule P peers' p10-p90 (medians 1.74 / 1.21 / 1.09 / 1.04 and
+  1.14 / 1.03 / 1.01); BI paid 3.5 / 1.47 / 1.19 vs CSAA's California 4.7 /
+  1.49 / 1.12.
+* **Expenses and investment income** (step 7): commissions (plus contingent
+  commission in good years), other acquisition, general, premium tax (2.35%),
+  licences and fees, ULAE, CCR 2644.10 excluded expenses and installment fee
+  income, by calendar year and coverage. Fixed amounts are in 2025 dollars
+  scaled by CPI. Portfolio yield follows Treasury rates with a lag. CDI
+  parameters (efficiency standard, leverage factors, reserves ratios,
+  risk-free rate) copied from CSAA's 2024 prior approval template. Example
+  expense ratio about 31% (efficiency standard for an independent-agency
+  writer 35%).
+* **Packages** (step 8): P1 full detail (policy transactions, claims, claim
+  transactions to the valuation date, in-force listing, current manual), P2
+  data mart workbook (premium/exposure by year and quarter, paid/incurred and
+  count triangles per coverage, rate history, by-level summaries with on-level
+  premium), P3 aggregates, P4 policy bordereau and loss runs at each
+  year-end, P5 reserving ultimates (incurred chain ladder) and premium, P6
+  prior filing exhibits valued a year earlier (PDF and Excel) plus the new
+  year, P7 bureau-style loss costs by territory band with the carrier's
+  expenses and experience, and the manual as Excel and PDF.
+  `render_checks.json` reconciles every package against P1 (all ties within
+  rounding; P5 chain-ladder ultimates within about 1.5% of the true ultimates on the example).
+* **Messy copies** (step 9): a second copy of the packages in each carrier's
+  own house style (system column names such as `CLM_NBR` and `PD_LOSS_AMT` in
+  P1, TPA loss-run headings in P4, `Prem Earned` in P2, wide triangles one tab
+  per coverage with merged titles and $000s in P3, `LDF` meaning
+  age-to-ultimate in P5; dates as `20250131` or `01/31/2025`; coded values such
+  as `OTC` and `CN`) with one planted defect of each type in the data model
+  doc's catalogue: duplicate claims (some renumbered), a catastrophe left
+  uncoded, cancellations booked with positive return premium, old closed claims
+  purged from later loss runs, net premium under a "direct" heading,
+  territory codes renumbered mid-history, and one stale manual page. The
+  `_answer_key` folder logs every defect (`defect_log.csv`, keys in
+  `defect_rows.csv`, effect on totals), every label (`column_map.csv`) and
+  every recoded value (`code_map.csv`). The clean copy is never changed.
+* **Calibration data** (`scripts/fetch_calibration_data.py`): CPI medical,
+  auto repair, used cars and all items (BLS via FRED, monthly from 1985), and
+  Treasury yields (FRED), Schedule P private passenger auto link ratio and loss ratio percentiles by
+  company size (181 companies, AY 1988-2007).
+
 ## Rules this codebase follows
 
 1. **Pure functions.** No I/O, no clock, no randomness, no global state.
