@@ -10,7 +10,7 @@ dev = ["pytest>=8", "hypothesis>=6"]
 # independent cross-checks: statsmodels / glum GLMs, spreadsheet recomputation
 crosscheck = ["numpy", "statsmodels", "glum", "openpyxl", "pyreadr"]
 # synthetic carrier generator (ferguson_ratemaking.synth)
-synth = ["numpy", "pandas", "scipy"]
+synth = ["numpy", "pandas", "scipy", "openpyxl", "reportlab"]
 
 [build-system]
 requires = ["setuptools>=68"]

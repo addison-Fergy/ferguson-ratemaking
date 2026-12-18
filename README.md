@@ -158,7 +158,8 @@ California personal auto. Everything it produces is labelled synthetic.
 | 5. True risk and claims | built | `synth/risk.py` |
 | 6. Claim development | built | `synth/develop.py` |
 | 7. Expenses and investment income | built | `synth/finance.py` |
-| 8-10 | not yet | |
+| 8. Render the seven packages | built | `synth/render.py` |
+| 9-10 | not yet | |
 
 ```bash
 pip install -e ".[dev,synth]"
@@ -168,6 +169,7 @@ python -m ferguson_ratemaking.synth.lifecycle ca_auto_example out/  # every prem
 python -m ferguson_ratemaking.synth.risk ca_auto_example out/       # steps 2-5: every claim at ultimate, ~4 min
 python -m ferguson_ratemaking.synth.develop ca_auto_example out/    # steps 2-6: claim histories + triangles, ~5 min
 python -m ferguson_ratemaking.synth.finance ca_auto_example out/    # steps 2-7: + expenses and yields, ~5 min
+python -m ferguson_ratemaking.synth.render ca_auto_example packages/ # steps 2-8: the seven packages, ~6 min
 ```
 
 writes `book_policies.csv`, `book_drivers.csv`, `book_vehicles.csv` (one
@@ -242,6 +244,17 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
   risk-free rate) copied from CSAA's 2024 prior approval template. Example
   expense ratio about 31% (efficiency standard for an independent-agency
   writer 35%).
+* **Packages** (step 8): P1 full detail (policy transactions, claims, claim
+  transactions to the valuation date, in-force listing, current manual), P2
+  data mart workbook (premium/exposure by year and quarter, paid/incurred and
+  count triangles per coverage, rate history, by-level summaries with on-level
+  premium), P3 aggregates, P4 policy bordereau and loss runs at each
+  year-end, P5 reserving ultimates (incurred chain ladder) and premium, P6
+  prior filing exhibits valued a year earlier (PDF and Excel) plus the new
+  year, P7 bureau-style loss costs by territory band with the carrier's
+  expenses and experience, and the manual as Excel and PDF.
+  `render_checks.json` reconciles every package against P1 (all ties within
+  rounding; P5 ultimates within 0.02% of the true ultimates on the example).
 * **Calibration data** (`scripts/fetch_calibration_data.py`): CPI medical,
   auto repair, used cars and all items (BLS via FRED, monthly from 1985), and
   Treasury yields (FRED), Schedule P private passenger auto link ratio and loss ratio percentiles by
