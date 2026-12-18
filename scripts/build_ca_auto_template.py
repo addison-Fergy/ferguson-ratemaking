@@ -278,6 +278,40 @@ def development_template() -> dict:
     }
 
 
+CSAA_PA = "CSAA SERFF WSUN-134134042, CDI prior approval rate template (PriorAppRateTl, No Variance, Oct 2024)"
+
+
+def expenses_template() -> dict:
+    """Settings for step 7. The carrier's own expenses are assumed (typical for an independent-agency auto
+    writer, total near the CDI efficiency standard); the regulator's parameters are copied from a filed template."""
+    return {
+        "fixed_in_2025_dollars": {
+            "other_acquisition_per_new_policy": 120.0, "general_per_car_year": 75.0, "ulae_per_reported_claim": 320.0,
+            "installment_fee_per_term": 12.0,
+            "note": "assumed; general is per BI car-year (one per insured vehicle); inflated with CPI all items (CPIAUCSL), 2025 average = 1"},
+        "variable": {
+            "commission_rate": 0.14, "contingent_commission_rate": 0.01, "contingent_if_loss_ratio_below": 0.65,
+            "other_acquisition_pct_written": 0.02, "general_pct_earned": 0.015, "premium_tax_rate": 0.0235,
+            "licenses_fees_pct_written": 0.004, "ulae_pct_paid_loss": 0.02, "excluded_pct_written": 0.005,
+            "note": "assumed except the premium tax rate (CDI template); excluded = CCR 2644.10 items "
+                    "(institutional advertising, lobbying, fines)"},
+        "noise_sd": 0.03,
+        "investment": {
+            "yield_formula": "0.6 x average 5-year Treasury over the prior three years + 0.4 x 3-month bill in the "
+                             "year + 0.5% spread, less 0.25% investment expense",
+            "federal_income_tax_on_investment": 0.1918, "source_fit": CSAA_PA},
+        "cdi_parameters": {
+            "efficiency_standard": {"liability": {"captive": 0.3053, "direct": 0.2263, "independent": 0.3493},
+                                    "physical_damage": {"captive": 0.3221, "direct": 0.2484, "independent": 0.3537}},
+            "leverage_factor": {"liability": 0.7705, "physical_damage": 1.2809},
+            "reserves_ratio": {"liability": {"unearned_premium": 0.32, "loss": 1.16},
+                               "physical_damage": {"unearned_premium": 0.32, "loss": 0.10}},
+            "risk_free_rate": 0.0485, "premium_tax_rate": 0.0235, "last_year_of_data": 2022,
+            "source": CSAA_PA + ", pages 5 and Efficiency Standard (3-year industry averages)"},
+        "marketing_system": "independent",
+    }
+
+
 def build(plan: dict, fre: dict) -> dict:
     variables = []
 
@@ -405,6 +439,7 @@ def build(plan: dict, fre: dict) -> dict:
         "manual": manual_template(plan),
         "risk": risk_template(),
         "development": development_template(),
+        "expenses": expenses_template(),
         "latent_factors": {
             "household_age": "policy: how established the household is",
             "location": "policy: how dense the garaging location is",

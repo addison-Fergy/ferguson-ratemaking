@@ -62,6 +62,28 @@ def fetch_cpi() -> pd.DataFrame:
     return cpi[cpi.index >= "1985-01-01"]
 
 
+RATES = {"GS5": "5-year Treasury constant maturity, %", "TB3MS": "3-month Treasury bill, %"}
+
+
+def fetch_rates() -> pd.DataFrame:
+    """Treasury yields (Federal Reserve H.15 via FRED): drive the synthetic carrier's portfolio yield (step 7)."""
+    frames = []
+    for sid in RATES:
+        d = pd.read_csv(io.BytesIO(get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}")))
+        d.columns = ["month", sid]
+        frames.append(d.set_index("month"))
+    r = pd.concat(frames, axis=1).sort_index()
+    return r[r.index >= "2000-01-01"]
+
+
+def write_rates() -> None:
+    r = fetch_rates()
+    (OUT / "treasury_monthly.csv").write_text(
+        "# Federal Reserve H.15 via FRED (fred.stlouisfed.org), monthly averages. " +
+        "; ".join(f"{k} = {v}" for k, v in RATES.items()) + "\n" + r.to_csv())
+    print(f"Treasury: {len(r)} months, through {r.index[-1]}")
+
+
 def schedule_p() -> pd.DataFrame:
     old = pd.read_csv(io.BytesIO(get(CAS_1988)))
     old = old.rename(columns={"IncurLoss_B": "inc", "CumPaidLoss_B": "paid", "BulkLoss_B": "bulk",
@@ -120,6 +142,7 @@ def main() -> None:
         "# BLS CPI-U via FRED (fred.stlouisfed.org), seasonally adjusted. " +
         "; ".join(f"{k} = {v}" for k, v in CPI.items()) + "\n" + cpi.to_csv())
     print(f"CPI: {len(cpi)} months, through {cpi.index[-1]}")
+    write_rates()
     b = benchmarks(schedule_p())
     (OUT / "schedule_p_ppauto_benchmarks.json").write_text(json.dumps(b, indent=1) + "\n")
     print(f"Schedule P: {b['companies']} companies")

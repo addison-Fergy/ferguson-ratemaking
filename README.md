@@ -157,7 +157,8 @@ California personal auto. Everything it produces is labelled synthetic.
 | 4. Policy lifecycle | built | `synth/lifecycle.py` |
 | 5. True risk and claims | built | `synth/risk.py` |
 | 6. Claim development | built | `synth/develop.py` |
-| 7-10 | not yet | |
+| 7. Expenses and investment income | built | `synth/finance.py` |
+| 8-10 | not yet | |
 
 ```bash
 pip install -e ".[dev,synth]"
@@ -166,6 +167,7 @@ python -m ferguson_ratemaking.synth.manual ca_auto_example out/   # manual versi
 python -m ferguson_ratemaking.synth.lifecycle ca_auto_example out/  # every premium transaction, ~3 min
 python -m ferguson_ratemaking.synth.risk ca_auto_example out/       # steps 2-5: every claim at ultimate, ~4 min
 python -m ferguson_ratemaking.synth.develop ca_auto_example out/    # steps 2-6: claim histories + triangles, ~5 min
+python -m ferguson_ratemaking.synth.finance ca_auto_example out/    # steps 2-7: + expenses and yields, ~5 min
 ```
 
 writes `book_policies.csv`, `book_drivers.csv`, `book_vehicles.csv` (one
@@ -231,9 +233,18 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
   inside Schedule P peers' p10-p90 (medians 1.74 / 1.21 / 1.09 / 1.04 and
   1.14 / 1.03 / 1.01); BI paid 3.5 / 1.47 / 1.19 vs CSAA's California 4.7 /
   1.49 / 1.12.
+* **Expenses and investment income** (step 7): commissions (plus contingent
+  commission in good years), other acquisition, general, premium tax (2.35%),
+  licences and fees, ULAE, CCR 2644.10 excluded expenses and installment fee
+  income, by calendar year and coverage. Fixed amounts are in 2025 dollars
+  scaled by CPI. Portfolio yield follows Treasury rates with a lag. CDI
+  parameters (efficiency standard, leverage factors, reserves ratios,
+  risk-free rate) copied from CSAA's 2024 prior approval template. Example
+  expense ratio about 31% (efficiency standard for an independent-agency
+  writer 35%).
 * **Calibration data** (`scripts/fetch_calibration_data.py`): CPI medical,
   auto repair, used cars and all items (BLS via FRED, monthly from 1985), and
-  Schedule P private passenger auto link ratio and loss ratio percentiles by
+  Treasury yields (FRED), Schedule P private passenger auto link ratio and loss ratio percentiles by
   company size (181 companies, AY 1988-2007).
 
 ## Rules this codebase follows
