@@ -155,13 +155,15 @@ California personal auto. Everything it produces is labelled synthetic.
 | 2. Draw the book | built | `synth/book.py` |
 | 3. Rating manual and history | built | `synth/manual.py` |
 | 4. Policy lifecycle | built | `synth/lifecycle.py` |
-| 5-10 | not yet | calibration data for 5 and 6 is in `synth/data/` |
+| 5. True risk and claims | built | `synth/risk.py` |
+| 6-10 | not yet | calibration data for 6 is in `synth/data/` |
 
 ```bash
 pip install -e ".[dev,synth]"
 python -m ferguson_ratemaking.synth.book ca_auto_example out/     # 20,000 policies in ~3 s
 python -m ferguson_ratemaking.synth.manual ca_auto_example out/   # manual versions + rate changes
 python -m ferguson_ratemaking.synth.lifecycle ca_auto_example out/  # every premium transaction, ~3 min
+python -m ferguson_ratemaking.synth.risk ca_auto_example out/       # steps 2-5: every claim at ultimate, ~4 min
 ```
 
 writes `book_policies.csv`, `book_drivers.csv`, `book_vehicles.csv` (one
@@ -200,6 +202,22 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
   after the transaction and written premium; re-rating any row on its manual
   version gives the booked amount to the cent. `summarise` gives written and
   earned premium and exposures by year or quarter.
+* **True risk and claims** (step 5): the lifecycle is cut into pieces of
+  cover (per vehicle, transaction and accident year; they add back to step
+  4's earned car-years). True relativities are the current manual's with
+  planted gaps (young drivers, low mileage, best/worst territory bands), the
+  answer key's "truth". Frequency and severity follow California's ISO Fast
+  Track path 2017-2023 (from CSAA's public filing WSUN-134134042, extracted by
+  `scripts/extract_iso_fast_track.py`), extended with CPI. Paid severity at
+  mid-2025 hits Fast Track; base frequency is solved so the latest year's
+  loss and DCC ratio at current rates hits the template target. Poisson
+  counts with a gamma household effect, lognormal sizes, deductibles (claims
+  under them are never reported) and limits, DCC, and four comprehensive
+  catastrophe days. Outputs `claims_ultimate.csv`,
+  `true_expected_by_accident_year.csv` (expected vs simulated, with on-level
+  premium), `true_trend_index.csv`, `true_risk.json`, `claims_checks.json`
+  (book frequency/severity vs Fast Track 2023, liability loss ratios vs
+  Schedule P peers).
 * **Calibration data** (`scripts/fetch_calibration_data.py`): CPI medical,
   auto repair, used cars and all items (BLS via FRED, monthly from 1985), and
   Schedule P private passenger auto link ratio and loss ratio percentiles by

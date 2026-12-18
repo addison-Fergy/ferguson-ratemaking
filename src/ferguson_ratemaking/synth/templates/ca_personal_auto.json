@@ -2189,15 +2189,223 @@
   "final_decimals": 0,
   "average_premium_targets": {
    "values": {
-    "BI": 330,
-    "PD": 290,
+    "BI": 380,
+    "PD": 335,
     "MP": 40,
-    "UM": 50,
-    "Comp": 120,
-    "Coll": 480
+    "UM": 95,
+    "Comp": 280,
+    "Coll": 700
    },
-   "source": "assumed placeholder (annual, per vehicle carrying the coverage); replace with NAIC Auto Insurance Database California averages when available"
+   "source": "placeholder (annual, per vehicle carrying the coverage, current manual): set so that, at the step 5 loss ratio targets, claim frequency and paid severity land on California's ISO Fast Track levels (CSAA's own for MP and UM); replace with NAIC Auto Insurance Database California averages when available"
   }
+ },
+ "risk": {
+  "base_date": "2025-07-01",
+  "trend_source": {
+   "BI": "BI",
+   "PD": "PD",
+   "MP": "BI",
+   "UM": "BI",
+   "Comp": "Comp",
+   "Coll": "Coll",
+   "source": "ISO Fast Track CA (in CSAA SERFF WSUN-134134042, CDI standard exhibit 8), see synth/data/iso_fast_track_ca.csv"
+  },
+  "severity_cpi": {
+   "BI": "CPIMEDSL",
+   "MP": "CPIMEDSL",
+   "UM": "CPIMEDSL",
+   "PD": "CUSR0000SETD",
+   "Coll": "CUSR0000SETD",
+   "Comp": "CUSR0000SETD",
+   "note": "extends the Fast Track severity past 2023 with the CPI component plus the series' own excess over CPI since 2019 (capped at 5% a year)"
+  },
+  "paid_severity_2023q4": {
+   "MP": 3059.12,
+   "UM": 21674.53,
+   "source": "CSAA own data, rolling four quarters to 2023 Q4 (same exhibit)"
+  },
+  "severity_cv": {
+   "values": {
+    "BI": 2.0,
+    "UM": 2.0,
+    "MP": 1.5,
+    "PD": 1.2,
+    "Comp": 1.5,
+    "Coll": 1.0
+   },
+   "source": "assumed (lognormal ground-up severity)"
+  },
+  "loss_and_dcc_ratio_targets": {
+   "values": {
+    "BI": 0.74,
+    "PD": 0.7,
+    "MP": 0.72,
+    "UM": 0.65,
+    "Comp": 0.62,
+    "Coll": 0.72
+   },
+   "source": "assumed: expected non-catastrophe loss and DCC over premium at current rates, latest accident year; sets the base frequency"
+  },
+  "dcc_ratio": {
+   "values": {
+    "BI": 0.1,
+    "UM": 0.08,
+    "MP": 0.04,
+    "PD": 0.03,
+    "Comp": 0.01,
+    "Coll": 0.015
+   },
+   "source": "assumed (DCC as a share of loss)"
+  },
+  "limits": {
+   "BI": {
+    "15/30": 15000,
+    "30/60": 30000,
+    "50/100": 50000,
+    "100/300": 100000,
+    "250/500": 250000
+   },
+   "UM": {
+    "15/30": 15000,
+    "30/60": 30000,
+    "50/100": 50000,
+    "100/300": 100000,
+    "250/500": 250000
+   },
+   "PD": {
+    "15/30": 5000,
+    "30/60": 25000,
+    "50/100": 50000,
+    "100/300": 100000,
+    "250/500": 250000
+   },
+   "MP": 5000,
+   "note": "per claim: BI and UM at the per-person limit; PD limit follows the BI tier (assumed); MP limit assumed $5,000; no limit on Comp and Coll"
+  },
+  "frailty_shape": {
+   "value": 3.0,
+   "source": "assumed: gamma policy effect with mean 1 (claims cluster by household)"
+  },
+  "true_gaps": [
+   {
+    "table": "years_licensed",
+    "levels": [
+     "0",
+     "1",
+     "2",
+     "3"
+    ],
+    "coverages": [
+     "BI",
+     "PD",
+     "Coll"
+    ],
+    "factor": 1.12,
+    "note": "newly licensed drivers are worse than the manual charges"
+   },
+   {
+    "table": "annual_mileage",
+    "levels": [
+     "0-999",
+     "1000-1999",
+     "2000-2999"
+    ],
+    "coverages": [
+     "BI",
+     "PD",
+     "MP",
+     "UM",
+     "Comp",
+     "Coll"
+    ],
+    "factor": 1.15,
+    "note": "the low-mileage discount is too generous"
+   },
+   {
+    "table": "frequency_band",
+    "levels": [
+     "1",
+     "2"
+    ],
+    "coverages": [
+     "BI",
+     "PD",
+     "MP",
+     "UM",
+     "Comp",
+     "Coll"
+    ],
+    "factor": 1.08,
+    "note": "the two worst territory bands are underpriced"
+   },
+   {
+    "table": "frequency_band",
+    "levels": [
+     "17",
+     "18"
+    ],
+    "coverages": [
+     "BI",
+     "PD",
+     "MP",
+     "UM",
+     "Comp",
+     "Coll"
+    ],
+    "factor": 0.93,
+    "note": "the two best territory bands are overpriced"
+   }
+  ],
+  "cat_events": [
+   {
+    "name": "Wildfire (synthetic, Nov 2018)",
+    "date": "2018-11-08",
+    "frequency_band": [
+     "16",
+     "17",
+     "18"
+    ],
+    "hit_rate": 0.004,
+    "severity": 22000,
+    "cv": 0.6
+   },
+   {
+    "name": "Wildfire (synthetic, Sep 2020)",
+    "date": "2020-09-08",
+    "frequency_band": [
+     "15",
+     "16"
+    ],
+    "hit_rate": 0.002,
+    "severity": 20000,
+    "cv": 0.6
+   },
+   {
+    "name": "Winter storm flooding (synthetic, Jan 2023)",
+    "date": "2023-01-09",
+    "frequency_band": [
+     "7",
+     "8",
+     "9",
+     "10"
+    ],
+    "hit_rate": 0.0015,
+    "severity": 9000,
+    "cv": 0.8
+   },
+   {
+    "name": "Wildfire (synthetic, Jan 2025)",
+    "date": "2025-01-07",
+    "frequency_band": [
+     "1",
+     "2"
+    ],
+    "hit_rate": 0.003,
+    "severity": 30000,
+    "cv": 0.6
+   }
+  ],
+  "cat_note": "assumed comprehensive catastrophe events on in-force vehicles in the named bands; dates echo real California events, sizes are invented"
  },
  "latent_factors": {
   "household_age": "policy: how established the household is",
