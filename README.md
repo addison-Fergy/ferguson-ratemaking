@@ -167,7 +167,7 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
 (mix check, IPU convergence, facts) and `carrier.json`.
 
 * **Line template** (`scripts/build_ca_auto_template.py` rebuilds it): target
-  mix for 18 rating variables from AIG's CA class plan Exhibit 4 (SERFF
+  mix for most rating variables from AIG's CA class plan Exhibit 4 (SERFF
   APCG-131307583, exposure by level), copula loadings and the vehicle age mix
   from freMTPL2, coverage take-up from AIG exposure by coverage. Values marked
   `assumed` (limits, deductibles, some loadings) are ours to review.
@@ -177,10 +177,11 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
   matches the exhibit; households are then selected without replacement.
   The check passes (total variation distance under 0.01 + twice the sampling
   noise) for 500 to 500,000 policies.
-* **Known gaps** reported, not forced: vehicles with no driver of their own
-  are 5% vs AIG's 22% "Excess" (AIG's household levels are read as
-  vehicles_drivers because the relativities fall like a multi-car discount);
-  good driver share 94% vs AIG's 91%.
+* **Household and BI limit mix** come from California Casualty's 2025 class
+  plan (SERFF CALC-134242288, mass market, labelled drivers x vehicles), so
+  13% of vehicles have no driver of their own (California Casualty 14%; AIG's
+  high-net-worth book 22%). AIG's household factors are keyed vehicles_drivers
+  (they fall like a multi-car discount). Good driver share 94% vs AIG's 91%.
 * **Manual** (step 3): AIG's rating order (manual Ed. 07-18, Rule 7), limit
   and deductible factors (Rule 8) and Exhibit 4 relativities, nudged so the
   carrier is not a copy; whole-dollar base rates solved to average premium

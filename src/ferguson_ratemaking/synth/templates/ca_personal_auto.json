@@ -54,193 +54,94 @@
   }
  ],
  "household": {
-  "source": "SERFF APCG-131307583 (AIG CA PPA class plan, CDI 18-150), Exhibit 4 BI exposure by level; levels read as vehicles_drivers (multi-car discount pattern)",
+  "source": "SERFF CALC-134242288 (California Casualty CA PPA class plan 2025), Exhibit 6A NDNV, BI exposure by drivers_vehicles",
   "levels": [
    {
     "drivers": 1,
     "vehicles": 1,
-    "vehicle_share": 0.052336
+    "vehicle_share": 0.164471
    },
    {
     "drivers": 1,
     "vehicles": 2,
-    "vehicle_share": 0.036474
+    "vehicle_share": 0.060119
    },
    {
     "drivers": 1,
     "vehicles": 3,
-    "vehicle_share": 0.005342
+    "vehicle_share": 0.013442
    },
    {
     "drivers": 1,
     "vehicles": 4,
-    "vehicle_share": 0.001992
-   },
-   {
-    "drivers": 1,
-    "vehicles": 5,
-    "vehicle_share": 0.000494
-   },
-   {
-    "drivers": 1,
-    "vehicles": 6,
-    "vehicle_share": 0.000429
+    "vehicle_share": 0.021307
    },
    {
     "drivers": 2,
     "vehicles": 1,
-    "vehicle_share": 0.031092
+    "vehicle_share": 0.034836
    },
    {
     "drivers": 2,
     "vehicles": 2,
-    "vehicle_share": 0.177854
+    "vehicle_share": 0.258129
    },
    {
     "drivers": 2,
     "vehicles": 3,
-    "vehicle_share": 0.024127
+    "vehicle_share": 0.117177
    },
    {
     "drivers": 2,
     "vehicles": 4,
-    "vehicle_share": 0.009108
-   },
-   {
-    "drivers": 2,
-    "vehicles": 5,
-    "vehicle_share": 0.001798
-   },
-   {
-    "drivers": 2,
-    "vehicles": 6,
-    "vehicle_share": 0.000862
+    "vehicle_share": 0.050696
    },
    {
     "drivers": 3,
     "vehicles": 1,
-    "vehicle_share": 0.012453
+    "vehicle_share": 0.002639
    },
    {
     "drivers": 3,
     "vehicles": 2,
-    "vehicle_share": 0.126714
+    "vehicle_share": 0.023348
    },
    {
     "drivers": 3,
     "vehicles": 3,
-    "vehicle_share": 0.064993
+    "vehicle_share": 0.089935
    },
    {
     "drivers": 3,
     "vehicles": 4,
-    "vehicle_share": 0.025696
-   },
-   {
-    "drivers": 3,
-    "vehicles": 5,
-    "vehicle_share": 0.005014
-   },
-   {
-    "drivers": 3,
-    "vehicles": 6,
-    "vehicle_share": 0.003377
+    "vehicle_share": 0.070584
    },
    {
     "drivers": 4,
     "vehicles": 1,
-    "vehicle_share": 0.00691
+    "vehicle_share": 0.001242
    },
    {
     "drivers": 4,
     "vehicles": 2,
-    "vehicle_share": 0.058128
+    "vehicle_share": 0.005494
    },
    {
     "drivers": 4,
     "vehicles": 3,
-    "vehicle_share": 0.048737
+    "vehicle_share": 0.024333
    },
    {
     "drivers": 4,
     "vehicles": 4,
-    "vehicle_share": 0.041313
-   },
-   {
-    "drivers": 4,
-    "vehicles": 5,
-    "vehicle_share": 0.011979
-   },
-   {
-    "drivers": 4,
-    "vehicles": 6,
-    "vehicle_share": 0.006618
-   },
-   {
-    "drivers": 5,
-    "vehicles": 1,
-    "vehicle_share": 0.002516
-   },
-   {
-    "drivers": 5,
-    "vehicles": 2,
-    "vehicle_share": 0.026872
-   },
-   {
-    "drivers": 5,
-    "vehicles": 3,
-    "vehicle_share": 0.024832
-   },
-   {
-    "drivers": 5,
-    "vehicles": 4,
-    "vehicle_share": 0.02805
-   },
-   {
-    "drivers": 5,
-    "vehicles": 5,
-    "vehicle_share": 0.014919
-   },
-   {
-    "drivers": 5,
-    "vehicles": 6,
-    "vehicle_share": 0.007424
-   },
-   {
-    "drivers": 6,
-    "vehicles": 1,
-    "vehicle_share": 0.004264
-   },
-   {
-    "drivers": 6,
-    "vehicles": 2,
-    "vehicle_share": 0.026394
-   },
-   {
-    "drivers": 6,
-    "vehicles": 3,
-    "vehicle_share": 0.022872
-   },
-   {
-    "drivers": 6,
-    "vehicles": 4,
-    "vehicle_share": 0.032528
-   },
-   {
-    "drivers": 6,
-    "vehicles": 5,
-    "vehicle_share": 0.024982
-   },
-   {
-    "drivers": 6,
-    "vehicles": 6,
-    "vehicle_share": 0.030506
+    "vehicle_share": 0.062248
    }
   ]
  },
  "reference_shares": {
-  "source": "SERFF APCG-131307583 (AIG CA PPA class plan, CDI 18-150), Exhibit 4 BI exposure by level; reported next to the book, not forced",
-  "excess_vehicle": 0.2235,
+  "source": "SERFF APCG-131307583 (AIG CA PPA class plan, CDI 18-150), Exhibit 4 BI exposure by level (excess_vehicle: SERFF CALC-134242288 (California Casualty CA PPA class plan 2025)); reported next to the book, not forced",
+  "excess_vehicle": 0.1371,
+  "excess_vehicle_aig": 0.2235,
   "good_driver": 0.9132,
   "occasional_driver": 0.0464
  },
@@ -3283,22 +3184,19 @@
    "name": "bi_limit",
    "unit": "vehicle",
    "levels": [
-    "15/30",
     "30/60",
     "50/100",
     "100/300",
     "250/500"
    ],
    "target": [
-    0.12,
-    0.18,
-    0.15,
-    0.4,
-    0.15
+    0.0724,
+    0.2784,
+    0.4411,
+    0.2081
    ],
-   "source": "assumed (CA minimum 15/30 before 2025; shares assumed)",
+   "source": "SERFF CALC-134242288 (California Casualty CA PPA class plan 2025), Exhibit 6B BI_Grp (premium / current factor); 250/500 stands for 250/500 and up",
    "order": [
-    "15/30",
     "30/60",
     "50/100",
     "100/300",
@@ -3306,7 +3204,8 @@
    ],
    "loadings": {
     "household_age": 0.3
-   }
+   },
+   "note": "Loading assumed: established households buy higher limits."
   },
   {
    "name": "physical_damage_deductible",

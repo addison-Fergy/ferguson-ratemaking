@@ -49,6 +49,19 @@ FREMTPL_RECORDED = {
 }
 
 
+# California Casualty Indemnity Exchange, CA PPA class plan 2025, SERFF
+# CALC-134242288 (CDI CA-24-A-CP-108), a mass-market book (456,023 BI car-years).
+CALCAS = "SERFF CALC-134242288 (California Casualty CA PPA class plan 2025)"
+# Exhibit 6A sheet NDNV, BI exposure by drivers_vehicles (labelled; "4" = 4 or more).
+CALCAS_HOUSEHOLD = {"1_1": 0.164471, "1_2": 0.060119, "1_3": 0.013442, "1_4": 0.021307, "2_1": 0.034836,
+                    "2_2": 0.258129, "2_3": 0.117177, "2_4": 0.050696, "3_1": 0.002639, "3_2": 0.023348,
+                    "3_3": 0.089935, "3_4": 0.070584, "4_1": 0.001242, "4_2": 0.005494, "4_3": 0.024333,
+                    "4_4": 0.062248}
+# Exhibit 6B sheet BI_Grp, earned premium / current factor by BI limit (exposure-equivalent
+# shares). California Casualty does not write 15/30; "250/500 - 1000/1000" is grouped.
+CALCAS_BI_LIMITS = {"30/60": 0.0724, "50/100": 0.2784, "100/300": 0.4411, "250/500": 0.2081}
+
+
 def fremtpl_stats(arff: str) -> dict:
     import math
 
@@ -257,24 +270,21 @@ def build(plan: dict, fre: dict) -> dict:
         {"code": "Comp", "name": "Comprehensive", "kind": "physical_damage", "take_up": take["Comp"]},
         {"code": "Coll", "name": "Collision", "kind": "physical_damage", "take_up": take["Coll"]},
     ]
-    variables.append(variable("bi_limit", "vehicle", ["15/30", "30/60", "50/100", "100/300", "250/500"],
-                              [0.12, 0.18, 0.15, 0.40, 0.15], "assumed (CA minimum 15/30 before 2025; shares assumed)",
-                              loadings={"household_age": 0.3}))
+    variables.append(variable("bi_limit", "vehicle", list(CALCAS_BI_LIMITS), list(CALCAS_BI_LIMITS.values()),
+                              CALCAS + ", Exhibit 6B BI_Grp (premium / current factor); 250/500 stands for 250/500 and up",
+                              loadings={"household_age": 0.3}, note="Loading assumed: established households buy higher limits."))
     variables.append(variable("physical_damage_deductible", "vehicle", ["250", "500", "1000"],
                               [0.20, 0.55, 0.25], "assumed", loadings={"vehicle_age": 0.3},
                               note="Comp and collision deductible. Older cars carry higher deductibles."))
 
-    # Household: AIG levels read as vehicles_drivers. The relativities settle it:
-    # the factor falls as the first number rises (1_1 = 1.12 ... 6_1 = 0.741),
-    # which is a multi-car discount. That reading leaves only ~5% of vehicles
-    # with no driver of their own against AIG's 22.3% "Excess", a gap we report
-    # rather than force. Shares are per vehicle.
-    s = sheet(plan, "Household")
+    # Household: California Casualty's labelled drivers_vehicles mix (mass market).
+    # AIG's own household factors are keyed vehicles_drivers: they fall as the
+    # first number rises (1_1 = 1.12 ... 6_1 = 0.741), the same "more vehicles per
+    # driver, lower factor" pattern California Casualty files with labels.
     hh = []
-    for lv, p in zip(s["levels"], s["distribution"]):
-        v, d = (int(x) for x in lv.split("_"))
-        if p > 0:
-            hh.append({"drivers": d, "vehicles": v, "vehicle_share": round(p, 6)})
+    for lv, p in CALCAS_HOUSEHOLD.items():
+        d, v = (int(x) for x in lv.split("_"))
+        hh.append({"drivers": d, "vehicles": v, "vehicle_share": p})
 
     return {
         "line": "personal_auto",
@@ -284,10 +294,12 @@ def build(plan: dict, fre: dict) -> dict:
         "units": ["policy", "driver", "vehicle"],
         "policy_terms_months": [6, 12],
         "coverages": coverages,
-        "household": {"source": AIG + "; levels read as vehicles_drivers (multi-car discount pattern)", "levels": hh},
+        "household": {"source": CALCAS + ", Exhibit 6A NDNV, BI exposure by drivers_vehicles", "levels": hh},
         "reference_shares": {
-            "source": AIG + "; reported next to the book, not forced",
-            "excess_vehicle": round(sheet(plan, "Marital")["distribution"][0], 4),
+            "source": AIG + " (excess_vehicle: " + CALCAS + "); reported next to the book, not forced",
+            "excess_vehicle": round(sum(p * max(0, int(lv[2]) - int(lv[0])) / int(lv[2])
+                                        for lv, p in CALCAS_HOUSEHOLD.items()), 4),
+            "excess_vehicle_aig": round(sheet(plan, "Marital")["distribution"][0], 4),
             "good_driver": round(sheet(plan, "GDD")["distribution"][1], 4),
             # occasional drivers' share of vehicles that have a driver of their own
             "occasional_driver": round(
