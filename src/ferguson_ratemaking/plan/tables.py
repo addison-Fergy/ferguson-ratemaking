@@ -73,6 +73,7 @@ class Table:
     decimals: int | None = None  # places the manual publishes; used when a filing rescales the table
     source: str = ""  # page or rule in the manual
     _index: Any = field(default=None, init=False, repr=False, compare=False)
+    _found: dict = field(default_factory=dict, init=False, repr=False, compare=False)  # answers already looked up
 
     def __post_init__(self) -> None:
         if sum(k.kind == "interpolate" for k in self.keys) > 1:
@@ -106,6 +107,14 @@ class Table:
 
     # ---- reading ----
     def value(self, *vals: Any) -> Any:
+        key = (vals, tuple(map(type, vals)))
+        if key not in self._found:
+            if len(self._found) > 200_000:
+                self._found.clear()
+            self._found[key] = self._value(vals)
+        return self._found[key]
+
+    def _value(self, vals: tuple) -> Any:
         if len(vals) != len(self.keys):
             raise ValueError(f"{self.name}: needs {len(self.keys)} keys")
         exact_pos = [i for i, k in enumerate(self.keys) if k.kind == "exact"]
@@ -170,10 +179,11 @@ class Table:
             raise KeyError(f"{self.name}: no such row {sorted(map(str, unknown))}")
         return self.map_values(lambda c, v: ch.get(c, v))
 
-    def scaled(self, factor: float | Mapping[Any, float], decimals: int | None = None) -> "Table":
+    def scaled(self, factor: float | Mapping[Any, float], decimals: int | None | str = "published") -> "Table":
         """Every value times ``factor``. A mapping gives a factor per coverage, read
-        from the table's ``coverage`` key; coverages it leaves out do not move."""
-        d = self.decimals if decimals is None else decimals
+        from the table's ``coverage`` key; coverages it leaves out do not move.
+        ``decimals``: "published" rounds as this table is printed, None keeps full precision."""
+        d = self.decimals if decimals == "published" else decimals
         if not isinstance(factor, Mapping):
             return self.map_values(lambda c, v: maybe_round(v * factor, d))
         pos = next((i for i, k in enumerate(self.keys) if k.name == "coverage"), None)

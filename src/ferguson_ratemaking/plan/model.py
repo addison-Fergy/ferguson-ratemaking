@@ -167,10 +167,10 @@ class Plan:
         self.table(table.name)
         return replace(self, tables=tuple(table if t.name == table.name else t for t in self.tables))
 
-    def scale_base(self, factor: float | Mapping[str, float], decimals: int | None = None) -> "Plan":
+    def scale_base(self, factor: float | Mapping[str, float], decimals: int | None | str = "published") -> "Plan":
         """Multiply the base rates by one factor, or by a factor per coverage.
 
-        Rounds to ``decimals``, or to the places each base table publishes.
+        Rounds as each base table is published, to ``decimals``, or not at all (None).
         """
         if not self.base_tables:
             raise ValueError("the plan does not say which tables are base rates (base_tables)")
