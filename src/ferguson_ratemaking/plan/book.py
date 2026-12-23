@@ -111,6 +111,22 @@ class Column:
             return self._array.tolist()
         return [self._distinct[c] for c in self._codes.tolist()]
 
+    def content(self) -> dict[str, Any]:
+        """What the column holds, as plain data: for saving, and for telling two books apart."""
+        if self._array is not None:
+            return {"kind": self._array.dtype.kind, "values": self._array}
+        order, codes = np.unique(self._codes, return_index=True)[1].argsort(), self._codes
+        used = np.unique(codes)[order]  # in order of first appearance, unused values left out
+        at = np.zeros(len(self._distinct), np.int64)
+        at[used] = np.arange(len(used))
+        return {"kind": "coded", "codes": at[codes], "distinct": [{"absent": True} if self._distinct[u] is ABSENT else self._distinct[u] for u in used]}
+
+    @classmethod
+    def from_content(cls, d: Mapping[str, Any]) -> "Column":
+        if d["kind"] != "coded":
+            return cls(np.asarray(d["values"], {"f": float, "i": np.int64, "u": np.uint64, "b": bool}[d["kind"]]))
+        return cls(codes=np.asarray(d["codes"], np.int64), distinct=[ABSENT if isinstance(v, dict) else v for v in d["distinct"]])
+
 
 def _isnan(a: np.ndarray) -> np.ndarray:
     return np.isnan(a) if a.dtype.kind == "f" else np.zeros(len(a), bool)
@@ -140,6 +156,21 @@ class Book:
 
     def __len__(self) -> int:
         return self.records["policy"].n
+
+    def content(self) -> dict[str, Any]:
+        """Everything in the book, as plain data."""
+        return {"ids": self.ids, "parents": dict(self.parents), "records": {
+            k: {"n": r.n, "parent": r.parent, "position": r.position, "columns": {c: v.content() for c, v in r.columns.items()}}
+            for k, r in self.records.items()}}
+
+    @classmethod
+    def from_content(cls, d: Mapping[str, Any]) -> "Book":
+        out = cls.__new__(cls)
+        out.ids, out.parents, out._up, out._down = d["ids"], dict(d["parents"]), {}, {}
+        rows = lambda v: None if v is None else np.asarray(v, np.int64)
+        out.records = {k: Records(r["n"], {c: Column.from_content(v) for c, v in r["columns"].items()}, rows(r["parent"]), rows(r["position"]))
+                       for k, r in d["records"].items()}
+        return out
 
     @classmethod
     def from_policies(cls, plan: Plan, policies: Iterable[Mapping[str, Any]], id_field: str = "policy_id") -> "Book":
