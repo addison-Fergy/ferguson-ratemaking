@@ -116,6 +116,21 @@ def test_other_methods(run):
         run.choose("development/XX", 1, "actuary")
 
 
+def test_methods_for_thin_years(run):
+    base = run["ultimates/BI"]
+    cc, gb = (run.choose("ultimate method/BI", m, "actuary")["ultimates/BI"] for m in ("cape cod", "benktander"))
+    for u in base:  # every method is laid out beside the chosen one
+        assert u.selected == u.chain_ladder and None not in (u.cape_cod, u.benktander, u.bornhuetter_ferguson)
+        assert min(u.bornhuetter_ferguson, u.chain_ladder) - 1e-6 <= u.benktander <= max(u.bornhuetter_ferguson, u.chain_ladder) + 1e-6
+    assert [u.selected for u in cc] == [u.cape_cod for u in base] and [u.selected for u in gb] == [u.benktander for u in base]
+    for u in cc:
+        assert u.selected == pytest.approx(u.chain_ladder, rel=0.35)
+    fitted = run.choose("development/BI", (1.9, 1.3, 1.1, 1.03), "actuary").choose("tail/BI", Pick("exponential decay"), "actuary")["development/BI"]
+    assert 1.0 < fitted.tail < 1.03 and fitted.to_ultimate[-1] == fitted.tail
+    with pytest.raises(StepFailed, match="unknown ultimate method"):
+        run.choose("ultimate method/BI", "guess", "actuary")["ultimates/BI"]
+
+
 def test_bad_data_stops_the_run_until_someone_accepts_it(run, carrier):
     c = carrier["tables"]["claims"]
     twice = replace(c, frame=pd.concat([c.frame, c.frame.iloc[[0]]], ignore_index=True))

@@ -34,11 +34,13 @@ from ..indication import ExperienceYear, LossRatioIndication, loss_ratio_indicat
 from ..plan.balance import rebalance
 from ..plan.book import Book
 from ..plan.model import Plan
+from ..reserving import benktander_ultimate, cape_cod, fit_tail
 from ..timeutil import year_fraction
 from ..trend import average_accident_date_future, average_written_date_future, exponential_fit, trend_factor
 from .choices import Choice, Decided, Pick, decide
 from .graph import Cache, Event, Graph, Step, content_hash, engine_version, evaluate
 
+ULTIMATE_METHODS = ("chain ladder", "bornhuetter-ferguson", "benktander", "cape cod")
 LOSS_BASES = {"incurred": ("incurred_loss", "incurred_alae"), "paid": ("paid_loss", "paid_alae")}
 
 
@@ -88,6 +90,8 @@ class UltimateYear:
     bornhuetter_ferguson: float | None
     selected: float
     claims: float
+    cape_cod: float | None = None
+    benktander: float | None = None
 
 
 @dataclass(frozen=True)
@@ -205,6 +209,11 @@ def development_averages(tri: Triangle) -> dict[str, tuple[float, ...]]:
     return out
 
 
+def _tail(choice: Any, ages: Sequence[int], selected: Sequence[float]) -> float:
+    """A number, or a curve through the selected factors: Pick("exponential decay") or Pick("inverse power")."""
+    return float(choice) if not isinstance(choice, Pick) else fit_tail(ages, selected, choice.label).tail
+
+
 def _development(c: str):
     def step(g: Mapping[str, Any]) -> Development:
         basis = g[f"choice.loss basis/{c}"]
@@ -213,7 +222,7 @@ def _development(c: str):
         d = decide(g[f"choice.development/{c}"], averages)
         if len(d.value) != len(tri.ages) - 1:
             raise ValueError(f"{len(d.value)} development factors for {len(tri.ages) - 1} ages")
-        tail = float(g[f"choice.tail/{c}"])
+        tail = _tail(g[f"choice.tail/{c}"], tri.ages, d.value)
         return Development(basis, tri, averages, tuple(d.value), d.label, tail, tuple(age_to_ultimate(d.value, tail)))
     return step
 
@@ -288,7 +297,7 @@ def _ultimates(c: str):
     def step(g: Mapping[str, Any]) -> tuple[UltimateYear, ...]:
         dev: Development = g[f"development/{c}"]
         method, elr = g[f"choice.ultimate method/{c}"], g[f"choice.expected loss ratio/{c}"]
-        if method not in ("chain ladder", "bornhuetter-ferguson"):
+        if method not in ULTIMATE_METHODS:
             raise ValueError(f"unknown ultimate method '{method}'")
         prem, level, trend = g[f"premium/{c}"], g[f"on-level/{c}"].value, g[f"trend/{c}"].annual
         counts = triangle(g[f"losses/{c}"], "reported")
@@ -303,13 +312,20 @@ def _ultimates(c: str):
             # the mature years' own experience at current rates and the latest year's cost level
             base = [(cl * trend_factor(trend, last - y), on[y]) for y, _, _, f, cl, _ in rows if f < 2.0 and on[y] > 0]
             elr = sum(a for a, _ in base) / sum(b for _, b in base) if base else None
+        used = [r for r in rows if on[r[0]] > 0]  # Cape Cod takes its expected loss ratio from every year with premium
+        cc = {r.origin: r.ultimate for r in cape_cod(
+            {r[0]: on[r[0]] for r in used}, {r[0]: r[2] for r in used}, {r[0]: r[3] for r in used},
+            to_common_level={r[0]: trend_factor(trend, last - r[0]) for r in used}, minimum_cdf=None).rows} if used else {}
         out = []
         for y, age, reported, f, cl, n in rows:
             expected = None if elr is None else float(elr) * on[y] / trend_factor(trend, last - y)
             bf = None if expected is None else bornhuetter_ferguson_ultimate(reported, expected, f)
-            if method == "bornhuetter-ferguson" and bf is None:
-                raise ValueError("Bornhuetter-Ferguson needs an expected loss ratio")
-            out.append(UltimateYear(y, age, reported, f, cl, expected, bf, cl if method == "chain ladder" else bf, n))
+            gb = None if expected is None else benktander_ultimate(reported, expected, f)
+            chosen = dict(zip(ULTIMATE_METHODS, (cl, bf, gb, cc.get(y))))[method]
+            if chosen is None:
+                raise ValueError("Cape Cod needs premium in every year" if method == "cape cod"
+                                 else f"{method.title()} needs an expected loss ratio")
+            out.append(UltimateYear(y, age, reported, f, cl, expected, bf, chosen, n, cc.get(y), gb))
         return tuple(out)
     return step
 
