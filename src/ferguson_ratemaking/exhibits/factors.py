@@ -61,8 +61,8 @@ def factor_support(
     rows, flagged, against = [], [], []
     for k in levels:
         c, i, s = current[k], indicated[k], selected[k]
-        off = s / i - 1
-        far = abs(off) > threshold + 1e-12
+        off = s / i - 1 if i else None  # no losses at all: nothing to divide by, and always worth a reason
+        far = off is None or abs(off) > threshold + 1e-12
         wrong = (s - c) * (i - c) < 0 and abs(s / c - 1) > 5e-4
         if far:
             flagged.append(_label(k))

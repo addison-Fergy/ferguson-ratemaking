@@ -21,7 +21,10 @@ from ..data.schema import DataException, Loaded, Definitions
 from ..plan import serialize
 from ..plan.book import Book
 from ..plan.model import Plan
-from .choices import Choice, Pick
+from ..modeling.model import RatingModel
+from ..plan.tables import Band
+from .choices import Choice, Pick, Selected
+from .factors import FactorStudy
 from .filing import ExpenseRule, FilingRun, LogEntry, Settings
 from .graph import Cache, Step, engine_version
 
@@ -50,7 +53,8 @@ def save_run(run: FilingRun, folder: str | Path) -> Path:
         "settings": {f.name: _encode(getattr(run.settings, f.name)) for f in fields(Settings)},
         "choices": [{"name": c.name, "value": _encode(c.value), "source": c.source, "rationale": c.rationale} for c in run.choices.values()],
         "tables": tables, "current_plan": None if run.current_plan is None else serialize.to_dict(run.current_plan),
-        "new_factors": serialize.to_dict(new), "extra_checks": [c.to_dict() for c in run.extra_checks],
+        "new_factors": serialize.to_dict(new), "studies": [_encode(s) for s in run.studies], "models": {k: m.to_dict() for k, m in run.models.items()},
+        "extra_checks": [c.to_dict() for c in run.extra_checks],
         "replaced_steps": [s.name for s in run.replace_steps], "log": [vars(e) for e in run.log],
         "results": run.output_hashes(), "headline": {k: float(v) for k, v in run["overall change"].items()},
     }
@@ -81,7 +85,8 @@ def load_run(folder: str | Path, *, replace_steps: Sequence[Step] = (), cache: C
         Settings(**{k: _decode(v) for k, v in d["settings"].items()}), tables,
         [Choice(c["name"], _decode(c["value"]), c["source"], c["rationale"]) for c in d["choices"]],
         current_plan=None if d["current_plan"] is None else serialize.from_dict(d["current_plan"]), book=book,
-        new_factors=serialize.from_dict(d["new_factors"]).tables, extra_checks=[Check.from_dict(c) for c in d["extra_checks"]],
+        new_factors=serialize.from_dict(d["new_factors"]).tables, studies=[_decode(s) for s in d.get("studies", ())],
+        models={k: RatingModel.from_dict(m) for k, m in d.get("models", {}).items()}, extra_checks=[Check.from_dict(c) for c in d["extra_checks"]],
         replace_steps=replace_steps, cache=cache, log=[LogEntry(**e) for e in d["log"]])
 
 
@@ -114,6 +119,12 @@ def _encode(x: Any) -> Any:
         return {"pick": x.label}
     if isinstance(x, ExpenseRule):
         return {"expense_rule": vars(x)}
+    if isinstance(x, Selected):
+        return {"selected": [x.start.label, _encode(x.by_hand)]}
+    if isinstance(x, FactorStudy):
+        return {"study": {k: _encode(v) for k, v in vars(x).items()}}
+    if isinstance(x, Band):
+        return {"band": [x.low, x.high]}
     if isinstance(x, date):
         return {"date": x.isoformat()}
     if isinstance(x, Mapping):
@@ -132,6 +143,7 @@ def _decode(x: Any) -> Any:
         return x
     (tag, v), = x.items()
     return {"pick": lambda: Pick(v), "expense_rule": lambda: ExpenseRule(**v), "date": lambda: date.fromisoformat(v),
+            "selected": lambda: Selected(Pick(v[0]), _decode(v[1])), "study": lambda: FactorStudy(**{k: _decode(a) for k, a in v.items()}), "band": lambda: Band(*v),
             "map": lambda: {_decode(a): _decode(b) for a, b in v}, "list": lambda: tuple(_decode(a) for a in v)}[tag]()
 
 

@@ -11,9 +11,10 @@ from typing import Any, Mapping, Sequence
 
 from ..plan.balance import Rebalance, rebalance
 from ..plan.rater import rate
-from ..run.choices import Pick
+from ..run.choices import Pick, Selected
 from ..run.filing import FilingRun
 from .consistency import ConsistencyReport, Mismatch, check_consistency
+from .factors import FactorSupport, factor_support
 from .impact import Impact, SampleRisk, check_samples, dislocation_exhibit, driver_exhibit, policy_impact, sample_risks, sample_summary
 from .pages import RateManual, check_pages, plan_from_pages, rate_fact, rate_manual
 from .sheet import Column, Exhibit, Mark, Statement, exhibit
@@ -168,6 +169,31 @@ def offbalance_exhibit(r: Rebalance) -> Exhibit:
                    *([f"{len(r.excluded)} policies cannot be priced on both plans and are left out"] if r.excluded else [])])
 
 
+def factor_exhibits(run: FilingRun, table: str) -> tuple[FactorSupport, ...]:
+    """Current, indicated and selected factors with their reasons, one exhibit per coverage in the table."""
+    study = next(s for s in run.studies if s.table == table)
+    chosen, choice = run[f"factors/{table}"], run.choices[f"factors/{table}"]
+    ev, values = chosen.evidence, chosen.values
+    at = next((i for i, k in enumerate(chosen.table.keys) if k.name == "coverage"), None)
+    out = []
+    for seg, held in ev.base.items():
+        rows = [r for r in ev.rows if at is None or r.cells[at] == seg]
+        spoken = [r for r in rows if r.indicated is not None]
+        if not spoken:
+            continue
+        why = choice.rationale or ("credibility weighted with the current factor" if chosen.label == "credibility weighted" else "")
+        by_hand = {c for c, *_ in choice.value.by_hand} if isinstance(choice.value, Selected) else set()
+        reasons = {r.cells: why for r in spoken if why and r.cells not in by_hand} | {r.cells: "no evidence, current factor kept" for r in rows if r.indicated is None} | dict(chosen.reasons)
+        f = factor_support(table if at is None else f"{table}, {seg}", {r.cells: r.current for r in rows}, {r.cells: r.current if r.indicated is None else r.indicated for r in rows},
+                           {r.cells: values[r.cells] for r in rows}, threshold=study.threshold, reasons={k: v for k, v in reasons.items() if k in {r.cells for r in rows}}, table=table,
+                           exposure=None if all(r.exposure is None for r in rows) else {r.cells: r.exposure for r in rows},
+                           interval=None if all(r.low is None for r in rows) else {r.cells: (r.low, r.high) for r in rows},
+                           credibility=None if all(r.credibility is None for r in rows) else {r.cells: r.credibility for r in rows})
+        notes = (f"indicated: {ev.source}, with {' / '.join(map(str, held))} held at its current factor", f"selected: {choice.value}, by {choice.source}", *ev.notes)
+        out.append(replace(f, exhibit=replace(f.exhibit, footnotes=(*f.exhibit.footnotes, *notes))))
+    return tuple(out)
+
+
 # ---- the whole package -----------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -226,12 +252,16 @@ def package(run: FilingRun, *, samples: int = 10, describe: Sequence[str] = (), 
     out = [summary_exhibit(run)]
     for c in run.settings.coverages:
         out += [indication_exhibit(run, c), change_exhibit(run, c), *development_exhibit(run, c), ultimate_exhibit(run, c), trend_exhibit(run, c), expense_exhibit(run, c)]
+    for s in run.studies:
+        out += [f.exhibit for f in factor_exhibits(run, s.table)]
     out.append(judgment_exhibit(run))
+    for s in run.studies:
+        known |= {rate_fact(s.table, cells): v for cells, v in run[f"factors/{s.table}"].table.rows} | {"current " + rate_fact(s.table, cells): v for cells, v in run.current_plan.table(s.table).rows}
     if "proposed plan" not in run.graph.steps:
         return _finish(Package(run.id, tuple(out), None, None, (), known, None, {}))
     current, proposed = run.current_plan, run["proposed plan"][0]
     new = current
-    for t in run.new_factors:
+    for t in run.changed_tables:
         new = new.with_table(t)
     r = rebalance(current, new, run.book, {c: run[f"filed rate/{c}"] for c in run.settings.coverages if c in current.coverages})
     if r.solve.plan != proposed:
