@@ -41,6 +41,7 @@ from ..trend import average_accident_date_future, average_written_date_future, e
 from ..modeling.model import RatingModel
 from .choices import Choice, Decided, Pick, Selected, decide
 from .factors import EXPERIENCE, FactorSelection, FactorStudy, factor_evidence, select_factors
+from .methods import California, ModeledCat, Permitted, PurePremium, Reinsurance, TargetReturn, TrendTest, california, check_inputs, pure_premium, trend_tests
 from .graph import Cache, Event, Graph, Step, content_hash, engine_version, evaluate
 
 RUN_TABLES = ("policy_transactions", "claims", "claim_transactions", "rate_changes", "expenses", "premium_summary", "loss_summary", "quarterly_losses")
@@ -70,6 +71,11 @@ class Settings:
     expense_rules: Mapping[str, ExpenseRule] | None = None  # by category; None treats all as variable with written premium
     past_terms: Mapping[int, float] | None = None  # policy length in months -> share of premium, for yearly premium totals; None is term_months
     accepted: Mapping[str, str] | None = None  # data check -> why its errors may stand
+    method: str = "loss ratio"  # loss ratio | pure premium | california
+    california: Mapping[str, California] | None = None  # the Department's figures, by coverage
+    modeled_cat: Mapping[str, ModeledCat] | None = None  # by coverage
+    reinsurance: Mapping[str, Reinsurance] | None = None
+    target_return: TargetReturn | None = None  # makes "target return" a choice for the profit provision
     plan_changes: bool = True  # build the proposed plan when a rating plan and book are given
 
 
@@ -116,6 +122,7 @@ class Expenses:
     variable: float
     by_category: Mapping[str, tuple[float, float, float]]  # ratio, fixed, variable
     ulae: float  # to loss and ALAE
+    fixed_per_exposure: Mapping[int, float] | None = None  # by calendar year, where exposures are known
 
 
 @dataclass(frozen=True)
@@ -129,6 +136,11 @@ class CoverageIndication:
     credibility: float
     complement: float
     credibility_weighted_change: float
+    modeled_ratio: float = 0.0  # catastrophe model and reinsurance cost, to premium at current rates
+    reinsurance_ratio: float = 0.0
+    method: str = "loss ratio"
+    pure_premium: PurePremium | None = None
+    permitted: Permitted | None = None
 
 
 @dataclass(frozen=True)
@@ -177,6 +189,8 @@ DETAIL = Sources("detail", "detail")
 def standard_choices(s: Settings, *, profit: float = 0.05, sources: Sources = DETAIL) -> tuple[Choice, ...]:
     """A starting point for every judgment, marked as not reviewed."""
     trend = "frequency and severity, 12 points" if sources.quarterly else "frequency and severity, all years"
+    if s.target_return is not None and s.method != "california":
+        profit = Pick("target return")  # type: ignore[assignment]
     level = "by policy" if sources.premium == "detail" else "parallelogram"
     out = [Choice("profit provision", profit), Choice("full credibility claims", round(classical_full_credibility_claims(0.90, 0.05)))]
     for c in s.coverages:
@@ -184,8 +198,11 @@ def standard_choices(s: Settings, *, profit: float = 0.05, sources: Sources = DE
                 Choice(f"loss basis/{c}", "incurred"), Choice(f"ultimate method/{c}", "chain ladder"), Choice(f"expected loss ratio/{c}", None),
                 Choice(f"loss trend/{c}", Pick(trend)), Choice(f"premium trend/{c}", 0.0),
                 Choice(f"on-level method/{c}", level), Choice(f"excess load/{c}", Pick("all years")),
-                Choice(f"catastrophe ratio/{c}", Pick("all years")), Choice(f"complement/{c}", Pick("no change")),
+                Choice(f"catastrophe ratio/{c}", Pick("none" if c in (s.modeled_cat or {}) else "all years")),  # a model already covers what history would
+                Choice(f"complement/{c}", Pick("net trend since the prior rates" if s.method == "california" else "no change")),
                 Choice(f"filed change/{c}", Pick("credibility weighted"))]
+        if s.method == "pure premium":
+            out += [Choice(f"fixed expense/{c}", Pick("latest year")), Choice(f"fixed expense trend/{c}", 0.0), Choice(f"outside pure premium/{c}", None)]
     return tuple(out)
 
 
@@ -474,6 +491,7 @@ def _expenses(c: str, sources: Sources = DETAIL):
         table = e[e.calendar_year.isin(years)].groupby("category").amount.sum()
         ulae_name = g["settings.ulae_category"]
         parts, fixed, variable = {}, 0.0, 0.0
+        each = {y: 0.0 for y in years}  # fixed dollars this coverage carries, by year
         for cat, amount in table.items():
             if cat == ulae_name:
                 continue
@@ -487,12 +505,17 @@ def _expenses(c: str, sources: Sources = DETAIL):
                 continue
             ratio = float(amount / denominators[rule.basis].loc[years].sum())
             parts[cat] = (ratio, ratio * rule.fixed, ratio * (1 - rule.fixed))
+            spent = e[e.category == cat].groupby("calendar_year").amount.sum()
+            for y in years:
+                share = 1.0 if by_cov else float(prem[f"{rule.basis}_premium"][y] / denominators[rule.basis][y])
+                each[y] += float(spent.get(y, 0.0)) * rule.fixed * share
             fixed, variable = fixed + ratio * rule.fixed, variable + ratio * (1 - rule.fixed)
         ulae = 0.0
         if ulae_name is not None and ulae_name in table:
             paid = _paid(g, sources, c if by_cov else None, years)
             ulae = float(table[ulae_name]) / paid if paid > 0 else 0.0
-        return Expenses(fixed, variable, parts, ulae)
+        known = "earned_exposure" in prem and all(prem.earned_exposure[y] > 0 for y in years)
+        return Expenses(fixed, variable, parts, ulae, {int(y): each[y] / float(prem.earned_exposure[y]) for y in years} if known else None)
     return step
 
 
@@ -518,7 +541,20 @@ def _loads(c: str):
     return step
 
 
-def _indication(c: str):
+def _profit(g: Mapping[str, Any]) -> Decided:
+    target = g["settings.target_return"]
+    return decide(g["choice.profit provision"], {} if target is None else {"target return": target.provision})
+
+
+def _outside_loads(c: str):
+    """Modeled catastrophe loss and the net cost of reinsurance, per exposure."""
+    def step(g: Mapping[str, Any]) -> dict[str, float]:
+        cat, ri = (g["settings.modeled_cat"] or {}).get(c), (g["settings.reinsurance"] or {}).get(c)
+        return {"modeled": 0.0 if cat is None else cat.per_exposure, "reinsurance": 0.0 if ri is None else ri.per_exposure}
+    return step
+
+
+def _indication(c: str, method: str = "loss ratio"):
     def step(g: Mapping[str, Any]) -> CoverageIndication:
         term, life = g["settings.term_months"] / 12, g["settings.in_effect_months"] / 12
         start = year_fraction(g["settings.effective"])
@@ -529,6 +565,7 @@ def _indication(c: str):
         years = [y for y in sorted(ult) if y in prem.index and prem.earned_premium[y] > 0][-g["settings.years"]:]
         if not years:
             raise ValueError("no year has both premium and losses")
+        ulae = 0.0 if method == "california" else exp.ulae  # that formula's expense standard already covers it
         rows = []
         for y in years:
             u = ult[y]
@@ -536,27 +573,57 @@ def _indication(c: str):
             shown = u.selected / u.reported if u.reported else 1.0
             rows.append(ExperienceYear(y, float(prem.earned_premium[y]), level.get(y, 1.0),
                                        trend_factor(ptrend, max(to_prem - (y + 0.5 - term / 2), 0.0)), u.reported if u.reported else u.selected,
-                                       shown, trend_factor(trend, max(to_loss - (y + 0.5), 0.0)), 1.0 + exp.ulae))
+                                       shown, trend_factor(trend, max(to_loss - (y + 0.5), 0.0)), 1.0 + ulae))
         loads = g[f"loads/{c}"]
-        profit = float(g["choice.profit provision"])
+        profit = float(g["profit provision"].value)
         base = loss_ratio_indication(rows, exp.fixed, exp.variable, profit)
-        excess, cat = float(loads["excess"].value), float(loads["catastrophe"].value) * (1.0 + exp.ulae)
-        ratio = base.selected_loss_ratio * (1.0 + excess) + cat
+        excess, cat = float(loads["excess"].value), float(loads["catastrophe"].value) * (1.0 + ulae)
+        outside = g[f"outside loads/{c}"]
+        now = 0.0  # average projected premium at current rates
+        if any(outside.values()) or method == "pure premium":
+            if "earned_exposure" not in prem or not prem.earned_exposure[years].sum() > 0:
+                raise ValueError("this needs earned exposures beside earned premium")
+            now = sum(r.projected_premium for r in rows) / float(prem.earned_exposure[years].sum())
+        modeled, reinsured = (outside[k] / now if outside[k] else 0.0 for k in ("modeled", "reinsurance"))
+        ratio = base.selected_loss_ratio * (1.0 + excess) + cat + modeled + reinsured
         change = loss_ratio_indicated_change(ratio, exp.fixed, exp.variable, profit)
         n = sum(ult[y].claims for y in years)
         z = square_root_credibility(n, float(g["choice.full credibility claims"]))
         permissible = 1 - exp.variable - profit
-        complement = decide(g[f"choice.complement/{c}"], {
-            "no change": 0.0, "net trend over the rate period": (1 + trend) ** life / (1 + ptrend) ** life - 1})
+        options = {"no change": 0.0, "net trend over the rate period": (1 + trend) ** life / (1 + ptrend) ** life - 1}
+        by_exposure = band = None
+        if method == "pure premium":
+            if exp.fixed_per_exposure is None:
+                raise ValueError("the pure premium method needs earned exposures in the expense years")
+            grow = float(g[f"choice.fixed expense trend/{c}"])
+            spent = {y: v * trend_factor(grow, max(to_prem - (y + 0.5), 0.0)) for y, v in exp.fixed_per_exposure.items()}
+            f = decide(g[f"choice.fixed expense/{c}"], {"latest year": spent[max(spent)], "average of the years": sum(spent.values()) / len(spent)})
+            other = g[f"choice.outside pure premium/{c}"]
+            by_exposure = pure_premium(sum(r.projected_loss_and_lae for r in rows), sum(r.projected_premium for r in rows), {y: float(prem.earned_exposure[y]) for y in years},
+                                       excess=excess, catastrophe=cat * now, modeled=outside["modeled"], reinsurance=outside["reinsurance"], fixed_expense=float(f.value),
+                                       variable_expense=exp.variable, profit=profit, outside=None if other is None else float(other))
+            change = by_exposure.change
+            if by_exposure.outside_change is not None:
+                options["outside pure premium"] = by_exposure.outside_change
+        elif method == "california":
+            band = california(ratio, z, trend, ptrend, g["settings.effective"], g["settings.california"][c])
+            change, permissible = band.maximum_own, band.band.max_denom / (1 - band.band.fixed_investment_income)
+            options = {"net trend since the prior rates": band.complement}  # the regulation leaves no other
+        complement = decide(g[f"choice.complement/{c}"], options)
+        if band is not None and complement.label not in options:
+            raise ValueError("California sets the complement of credibility; it cannot be entered")
         return CoverageIndication(replace(base, variable_permissible_loss_ratio=permissible), excess, cat, ratio, change, n, z,
-                                  float(complement.value), credibility_weighted(z, change, float(complement.value)))
+                                  float(complement.value), credibility_weighted(z, change, float(complement.value)), modeled, reinsured, method, by_exposure, band)
     return step
 
 
 def _filed(c: str):
     def step(g: Mapping[str, Any]) -> Decided:
         i: CoverageIndication = g[f"indication/{c}"]
-        return decide(g[f"choice.filed change/{c}"], {"credibility weighted": i.credibility_weighted_change, "indicated": i.indicated_change, "none": 0.0})
+        options = {"credibility weighted": i.credibility_weighted_change, "indicated": i.indicated_change, "none": 0.0}
+        if i.permitted is not None:
+            options |= {"highest permitted": i.permitted.maximum, "lowest permitted": i.permitted.minimum}
+        return decide(g[f"choice.filed change/{c}"], options)
     return step
 
 
@@ -613,6 +680,7 @@ def filing_steps(s: Settings, has_plan: bool, sources: Sources = DETAIL, studies
     steps = [
         Step("data checks", _checks, (*data, "rate_changes", "expenses", "extra checks", "loading exceptions", "settings.valuation"), "Data checks"),
         Step("data accepted", _gate, ("data checks", "settings.accepted"), "Data checks"),
+        Step("profit provision", _profit, ("settings.target_return", "choice.profit provision"), "Profit provision"),
     ]
     for c in s.coverages:
         k = lambda *names: tuple(f"choice.{n}/{c}" for n in names)
@@ -629,9 +697,11 @@ def filing_steps(s: Settings, has_plan: bool, sources: Sources = DETAIL, studies
             Step(f"ultimates/{c}", _ultimates(c), (f"losses/{c}", f"development/{c}", f"premium/{c}", f"on-level/{c}", f"trend/{c}", *k("ultimate method", "expected loss ratio")), f"Ultimate losses, {c}"),
             Step(f"expenses/{c}", _expenses(c, sources), ("expenses", *data, f"premium/{c}", "settings.expense_rules", "settings.ulae_category", "settings.valuation", *(() if sources.losses == "detail" else ("settings.loss_cap",))), f"Expenses, {c}"),
             Step(f"loads/{c}", _loads(c), (f"losses/{c}", f"premium/{c}", f"on-level/{c}", "settings.years", *k("excess load", "catastrophe ratio")), f"Large loss and catastrophe loads, {c}"),
-            Step(f"indication/{c}", _indication(c), (
+            Step(f"outside loads/{c}", _outside_loads(c), ("settings.modeled_cat", "settings.reinsurance"), f"Modeled catastrophe and reinsurance, {c}"),
+            Step(f"indication/{c}", _indication(c, s.method), (
                 f"premium/{c}", f"on-level/{c}", f"trend/{c}", f"ultimates/{c}", f"expenses/{c}", f"loads/{c}", "settings.years", "settings.term_months",
-                "settings.in_effect_months", "settings.effective", "choice.profit provision", "choice.full credibility claims", *k("premium trend", "complement")), f"Indication, {c}"),
+                "settings.in_effect_months", "settings.effective", "profit provision", f"outside loads/{c}", "choice.full credibility claims", *k("premium trend", "complement"),
+                *(k("fixed expense", "fixed expense trend", "outside pure premium") if s.method == "pure premium" else ("settings.california",) if s.method == "california" else ())), f"Indication, {c}"),
             Step(f"filed/{c}", _filed(c), (f"indication/{c}", *k("filed change")), f"Filed change, {c}"),
             # the number alone, so an indication that moves under a hand-entered change does not rebuild the plan
             Step(f"filed rate/{c}", lambda g, c=c: float(g[f"filed/{c}"].value), (f"filed/{c}",), f"Filed change, {c}"),
@@ -682,6 +752,7 @@ class FilingRun:
         self._clock = clock or (lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
         self.log = tuple(log) or (LogEntry(self._clock(), "run created"),)
         self.sources = Sources.of(tables)
+        check_inputs(settings.method, settings.coverages, settings.california, settings.modeled_cat, settings.reinsurance)
         self.tables = dict(tables)
         self.studies, self.models = tuple(studies), dict(models or {})
         self.current_plan, self.new_plan = current_plan, new_plan
@@ -732,6 +803,16 @@ class FilingRun:
             self[s]
         return self
 
+    def trend_tests(self, coverage: str) -> tuple[TrendTest, ...]:
+        """P-values, intervals and residual checks for every trend the run fitted."""
+        t: TrendChoice = self[f"trend/{coverage}"]
+        return trend_tests(t.data, list(t.frequency), 4 if self.sources.quarterly else 1)
+
+    @property
+    def not_permitted(self) -> tuple[str, ...]:
+        """Coverages filed outside the band the California formula allows."""
+        return tuple(c for c in self.settings.coverages if (p := self[f"indication/{c}"].permitted) is not None and not p.allows(float(self[f"filed/{c}"].value)))
+
     @property
     def unreviewed(self) -> tuple[str, ...]:
         """Judgments nobody has looked at yet."""
@@ -763,8 +844,9 @@ class FilingRun:
     def with_settings(self, **changes: Any) -> "FilingRun":
         s = replace(self.settings, **changes)
         keep = {c.name for c in standard_choices(s, sources=self.sources)} | {f"factors/{x.table}" for x in self.studies}
+        was = {c.name: c for c in standard_choices(self.settings, sources=self.sources)}  # a default nobody touched follows the new settings
         return self._with("settings: " + ", ".join(f"{k} to {_show(v)}" for k, v in changes.items()), settings=s,
-                          choices=[c for c in self.choices.values() if c.name in keep])
+                          choices=[c for c in self.choices.values() if c.name in keep and c != was.get(c.name)])
 
     def with_tables(self, **tables: Any) -> "FilingRun":
         now = self.tables | tables

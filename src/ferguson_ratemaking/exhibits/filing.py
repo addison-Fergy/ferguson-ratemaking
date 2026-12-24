@@ -29,7 +29,7 @@ def _weights(run: FilingRun) -> dict[str, float]:
 
 def facts(run: FilingRun) -> dict[str, Any]:
     """The run's own numbers, by the names exhibits use."""
-    out: dict[str, Any] = {"profit provision": float(run.choices["profit provision"].value), "full credibility claims": float(run.choices["full credibility claims"].value)}
+    out: dict[str, Any] = {"profit provision": float(run["profit provision"].value), "full credibility claims": float(run.choices["full credibility claims"].value)}
     overall = run["overall change"]
     out |= {"overall indicated change": overall["indicated"], "overall credibility weighted change": overall["credibility weighted"], "overall filed change": overall["filed"]}
     w = _weights(run)
@@ -41,6 +41,11 @@ def facts(run: FilingRun) -> dict[str, Any]:
                 f"loss ratio/{c}": i.loss_ratio, f"fixed expense/{c}": e.fixed, f"variable expense/{c}": e.variable, f"ulae/{c}": e.ulae, f"loss trend/{c}": t.annual,
                 f"premium trend/{c}": float(run.choices[f"premium trend/{c}"].value), f"excess load/{c}": i.excess_load, f"catastrophe ratio/{c}": i.cat_ratio,
                 f"permissible loss ratio/{c}": i.exhibit.variable_permissible_loss_ratio, f"tail/{c}": d.tail}
+        if i.pure_premium is not None:
+            p = i.pure_premium
+            out |= {f"pure premium/{c}": p.loss, f"fixed expense per exposure/{c}": p.fixed_expense, f"indicated average rate/{c}": p.indicated_rate, f"average premium at current rates/{c}": p.current_rate}
+        if i.permitted is not None:
+            out[f"lowest permitted change/{c}"] = i.permitted.minimum
         out |= {f"development to ultimate/{c}/{a}": f for a, f in zip(d.triangle.ages, d.to_ultimate)}
         for u in run[f"ultimates/{c}"]:
             out |= {f"reported/{c}/{u.year}": u.reported, f"ultimate/{c}/{u.year}": u.selected}
@@ -82,20 +87,74 @@ def indication_exhibit(run: FilingRun, c: str) -> Exhibit:
 
 
 def change_exhibit(run: FilingRun, c: str) -> Exhibit:
-    """From the loss ratio to the filed change, line by line."""
+    """From the losses to the filed change, line by line, by whichever method the run uses."""
     i, e = run[f"indication/{c}"], run[f"expenses/{c}"]
-    lines = [("Loss and LAE ratio below the cap", i.exhibit.selected_loss_ratio, None, 1), ("Excess load", i.excess_load, f"excess load/{c}", 1),
-             ("Catastrophe ratio", i.cat_ratio, f"catastrophe ratio/{c}", 1), ("Loss and LAE ratio", i.loss_ratio, f"loss ratio/{c}", 1), ("Fixed expense", e.fixed, f"fixed expense/{c}", 1),
-             ("Variable expense", e.variable, f"variable expense/{c}", 1), ("Profit provision", float(run.choices["profit provision"].value), "profit provision", 1),
-             ("Permissible loss ratio", i.exhibit.variable_permissible_loss_ratio, f"permissible loss ratio/{c}", 1), ("Indicated change", i.indicated_change, f"indicated change/{c}", 1),
-             ("Credibility", i.credibility, f"credibility/{c}", 1), ("Complement", i.complement, f"complement/{c}", 1),
-             ("Credibility weighted change", i.credibility_weighted_change, f"credibility weighted change/{c}", 1), ("Filed change", float(run[f"filed/{c}"].value), f"filed change/{c}", 1)]
-    how = {"Loss and LAE ratio": "(1) x (1 + (2)) + (3)", "Permissible loss ratio": "1 - (6) - (7)", "Indicated change": "((4) + (5)) / (8) - 1",
-           "Credibility weighted change": "(9) x (10) + (11) x (1 - (10))"}
-    out = exhibit(f"Change, {c}", f"Indicated and filed change, {c}", [Column("n", "", "text"), Column("line", "Line", "text"), Column("value", "Value", "percent", 1), Column("how", "Formula", "text")],
-                  [{"n": f"({k})", "line": l, "value": v, "how": how.get(l, "")} for k, (l, v, _, _) in enumerate(lines, 1)],
-                  footnotes=[f"full credibility at {float(run.choices['full credibility claims'].value):,.0f} claims; {i.claims:,.0f} claims in the experience"])
-    return replace(out, marks=tuple(Mark(k, "value", f) for k, (_, _, f, _) in enumerate(lines) if f))
+    profit = float(run["profit provision"].value)
+    pct, usd, fac = ("percent", 1), ("money", 2), ("factor", 4)
+    # name -> (label, value, fact, style, formula); formulas name other lines in braces
+    lines: dict[str, tuple[str, Any, str | None, tuple[str, int], str]] = {}
+    add = lambda key, label, value, fact=None, style=pct, how="": lines.__setitem__(key, (label, value, fact, style, how))
+    outside = [(k, l, v, x) for k, l, v, x in (("modeled", "Modeled catastrophe", i.modeled_ratio, i.pure_premium and i.pure_premium.modeled),
+                                                ("reinsurance", "Net cost of reinsurance", i.reinsurance_ratio, i.pure_premium and i.pure_premium.reinsurance)) if v]
+    extra = "".join(f" + {{{k}}}" for k, *_ in outside)
+    if i.pure_premium is not None:
+        p = i.pure_premium
+        add("own", "Loss and LAE per exposure, below the cap", p.loss, f"pure premium/{c}", usd)
+        add("excess", "Excess load", i.excess_load, f"excess load/{c}")
+        add("cat", "Catastrophe, from history", p.catastrophe, None, usd)
+        for k, l, _, x in outside:
+            add(k, l, x, None, usd)
+        add("fixed", "Fixed expense per exposure", p.fixed_expense, f"fixed expense per exposure/{c}", usd)
+        add("variable", "Variable expense", e.variable, f"variable expense/{c}")
+        add("profit", "Profit provision", profit, "profit provision")
+        add("plr", "Permissible loss ratio", i.exhibit.variable_permissible_loss_ratio, f"permissible loss ratio/{c}", pct, "1 - {variable} - {profit}")
+        add("rate", "Indicated average rate", p.indicated_rate, f"indicated average rate/{c}", usd, "({own} x (1 + {excess}) + {cat}" + extra + " + {fixed}) / {plr}")
+        add("now", "Average premium at current rates", p.current_rate, f"average premium at current rates/{c}", usd)
+        add("indicated", "Indicated change", i.indicated_change, f"indicated change/{c}", pct, "{rate} / {now} - 1")
+    else:
+        add("own", "Loss and LAE ratio below the cap" if i.permitted is None else "Loss and defense cost ratio below the cap", i.exhibit.selected_loss_ratio)
+        add("excess", "Excess load", i.excess_load, f"excess load/{c}")
+        add("cat", "Catastrophe ratio", i.cat_ratio, f"catastrophe ratio/{c}")
+        for k, l, v, _ in outside:
+            add(k, l, v)
+        add("lr", "Loss and LAE ratio" if i.permitted is None else "Loss and defense cost ratio", i.loss_ratio, f"loss ratio/{c}", pct, "{own} x (1 + {excess}) + {cat}" + extra)
+        if i.permitted is None:
+            add("fixed", "Fixed expense", e.fixed, f"fixed expense/{c}")
+            add("variable", "Variable expense", e.variable, f"variable expense/{c}")
+            add("profit", "Profit provision", profit, "profit provision")
+            add("plr", "Permissible loss ratio", i.exhibit.variable_permissible_loss_ratio, f"permissible loss ratio/{c}", pct, "1 - {variable} - {profit}")
+            add("indicated", "Indicated change", i.indicated_change, f"indicated change/{c}", pct, "({lr} + {fixed}) / {plr} - 1")
+        else:
+            b, q = i.permitted.band, run.settings.california[c]  # type: ignore[index]
+            add("ancillary", "Ancillary income", q.ancillary_income)
+            add("standard", "Efficiency standard", q.efficiency_standard)
+            add("fixed", "Fixed investment income factor", b.fixed_investment_income, None, fac)
+            add("var", "Variable investment income factor", b.variable_investment_income, None, fac)
+            add("pmax", "Highest profit factor", b.max_profit, None, fac)
+            add("pmin", "Lowest profit factor", b.min_profit, None, fac)
+            add("dmax", "Denominator at the highest profit", b.max_denom, None, fac, "1 - {standard} - {pmax} + {var}")
+            add("dmin", "Denominator at the lowest profit", b.min_denom, None, fac, "1 - {standard} - {pmin} + {var}")
+            add("indicated", "Highest permitted change, own losses", i.indicated_change, f"indicated change/{c}", pct, "({lr} x (1 - {fixed}) - {ancillary}) / {dmax} - 1")
+    add("z", "Credibility", i.credibility, f"credibility/{c}")
+    add("complement", "Complement" if i.permitted is None else "Complement, net trend since the prior rates", i.complement, f"complement/{c}")
+    if i.permitted is None:
+        add("weighted", "Credibility weighted change", i.credibility_weighted_change, f"credibility weighted change/{c}", pct, "{indicated} x {z} + {complement} x (1 - {z})")
+    else:
+        add("weighted", "Highest permitted change", i.permitted.maximum, f"credibility weighted change/{c}", pct, "{indicated} x {z} + {complement} x (1 - {z})")
+        add("lowest", "Lowest permitted change", i.permitted.minimum, f"lowest permitted change/{c}", pct, "(1 + {weighted}) x {dmax} / {dmin} - 1")
+    add("filed", "Filed change", float(run[f"filed/{c}"].value), f"filed change/{c}")
+    at = {k: f"({n})" for n, k in enumerate(lines, 1)}
+    # one column per kind of number, so each line is printed with its own rounding
+    kinds = [s for s in (pct, usd, fac) if any(x[3] == s for x in lines.values())]
+    names = {pct: ("value", "Value"), usd: ("dollars", "Dollars"), fac: ("factor", "Factor")}
+    notes = [f"full credibility at {float(run.choices['full credibility claims'].value):,.0f} claims; {i.claims:,.0f} claims in the experience"]
+    if i.permitted is not None:
+        notes.append("10 CCR 2644.2 and 2644.3; losses exclude unallocated expense, which the efficiency standard covers")
+        if c in run.not_permitted:
+            notes.append("THE FILED CHANGE IS OUTSIDE THE PERMITTED RANGE")
+    out = exhibit(f"Change, {c}", f"Indicated and filed change, {c}", [Column("n", "", "text"), Column("line", "Line", "text"), *(Column(names[k][0], names[k][1], *k) for k in kinds), Column("how", "Formula", "text")],
+                  [{"n": at[k], "line": label, names[style][0]: v, "how": how.format(**at)} for k, (label, v, _, style, how) in lines.items()], footnotes=notes)
+    return replace(out, marks=tuple(Mark(k, names[style][0], f) for k, (_, _, f, style, _) in enumerate(lines.values()) if f))
 
 
 def development_exhibit(run: FilingRun, c: str) -> tuple[Exhibit, Exhibit]:
@@ -134,6 +193,15 @@ def trend_exhibit(run: FilingRun, c: str) -> Exhibit:
         Column("points", "Fit", "text"), Column("frequency", "Frequency", "percent", 1), Column("fr2", "R-squared", "factor", 2), Column("severity", "Severity", "percent", 1),
         Column("sr2", "R-squared", "factor", 2), Column("premium", "Pure premium", "percent", 1)], [*rows, {"points": "selected", "premium": t.annual}], footnotes=[f"selected: {t.label}"])
     return replace(out, marks=(Mark(len(rows), "premium", f"loss trend/{c}"),))
+
+
+def trend_test_exhibit(run: FilingRun, c: str) -> Exhibit:
+    """How far each fitted trend can be trusted."""
+    rows = [{"fit": f"{t.measure}, {t.points}", "annual": t.annual, "dw": t.durbin_watson, "years": t.years, "p": t.p_value, "low": t.low, "high": t.high} for t in run.trend_tests(c)]
+    return exhibit(f"Trend tests, {c}", f"Tests of the fitted trends, {c}", [
+        Column("fit", "Fit", "text"), Column("annual", "Annual change", "percent", 1), Column("dw", "Durbin-Watson", "factor", 2), Column("years", "Separate years"),
+        Column("p", "p-value", "factor", 3), Column("low", "Low", "percent", 1), Column("high", "High", "percent", 1)], rows,
+        footnotes=["the p-value and the 95% interval come from years that do not overlap", "a Durbin-Watson statistic well below 2 means neighboring points move together"])
 
 
 def expense_exhibit(run: FilingRun, c: str) -> Exhibit:
@@ -255,7 +323,7 @@ def package(run: FilingRun, *, samples: int = 10, describe: Sequence[str] = (), 
     known = facts(run)
     out = [summary_exhibit(run)]
     for c in run.settings.coverages:
-        out += [indication_exhibit(run, c), change_exhibit(run, c), *development_exhibit(run, c), ultimate_exhibit(run, c), trend_exhibit(run, c), expense_exhibit(run, c)]
+        out += [indication_exhibit(run, c), change_exhibit(run, c), *development_exhibit(run, c), ultimate_exhibit(run, c), trend_exhibit(run, c), trend_test_exhibit(run, c), expense_exhibit(run, c)]
     for s in run.studies:
         out += [f.exhibit for f in factor_exhibits(run, s.table)]
     out.append(judgment_exhibit(run))
