@@ -104,6 +104,8 @@ LOSS_SUMMARY = TableSpec("loss_summary", (
     Field("evaluation_date", "date"),
     Field("paid_loss", "number"), Field("paid_alae", "number"), Field("case_loss", "number"), Field("case_alae", "number"),
     _opt("reported", "number", low=0), _opt("closed", "number", low=0), _opt("closed_with_pay", "number", low=0),
+    _opt("paid_excess", "number", "taken out of paid_loss by a large loss cap", low=0),
+    _opt("incurred_excess", "number", "taken out of paid plus case by a large loss cap", low=0),
     _opt("coverage"), _opt("cat", "flag"),
 ), ("origin_start", "evaluation_date", "coverage", "cat"))
 
@@ -111,9 +113,18 @@ PREMIUM_SUMMARY = TableSpec("premium_summary", (
     Field("period_start", "date"),
     Field("earned_premium", "number"), Field("earned_exposure", "number", low=0),
     _opt("written_premium", "number"), _opt("written_exposure", "number"), _opt("coverage"),
+    _opt("on_level_premium", "number", "earned premium the carrier has already restated to current rates"),
 ), ("period_start", "coverage"))
 
-TABLES = {t.name: t for t in (POLICY_TRANSACTIONS, CLAIMS, CLAIM_TRANSACTIONS, EXPENSES, RATE_CHANGES, LOSS_SUMMARY, PREMIUM_SUMMARY)}
+QUARTERLY_LOSSES = TableSpec("quarterly_losses", (
+    Field("period_start", "date", meaning="first day of the calendar quarter"),
+    Field("claims", "number", low=0, meaning="claims closed with payment in the quarter, without catastrophes"),
+    Field("loss", "number", meaning="loss and ALAE paid in the quarter, without catastrophes"),
+    _opt("earned_exposure", "number", "for the quarter; needed when the premium table is yearly", low=0),
+    _opt("earned_premium", "number"), _opt("coverage"),
+), ("period_start", "coverage"))
+
+TABLES = {t.name: t for t in (POLICY_TRANSACTIONS, CLAIMS, CLAIM_TRANSACTIONS, EXPENSES, RATE_CHANGES, LOSS_SUMMARY, PREMIUM_SUMMARY, QUARTERLY_LOSSES)}
 
 
 @dataclass(frozen=True)

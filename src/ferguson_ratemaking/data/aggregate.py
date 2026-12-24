@@ -339,6 +339,12 @@ def trend_data(
         loss, count = total.groupby(q).sum(), (total > 0).groupby(q).sum()
     else:
         raise ValueError("basis must be 'calendar' or 'accident'")
+    return rolling_trend(e, count, loss, cut, window)
+
+
+def rolling_trend(exposure: pd.DataFrame, count: pd.Series, loss: pd.Series, cut: pd.Timestamp, window: int = 4) -> pd.DataFrame:
+    """Quarterly totals, by first day of the quarter, as rolling frequency, severity and premium."""
+    e = exposure[["earned_exposure", "earned_premium"]]
     quarters = pd.date_range(e.index.min(), e.index.max(), freq="QS")
     if quarters[-1] + pd.DateOffset(months=3) > cut + pd.Timedelta(days=1):
         quarters = quarters[:-1]  # an unfinished quarter

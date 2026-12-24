@@ -148,7 +148,11 @@ def _write(frame: pd.DataFrame, path: Path) -> dict[str, str]:
         elif pd.api.types.is_float_dtype(s):
             kinds[c], text[c] = "float", s
         else:
-            odd = [v for v in s.dropna().head(1000) if not isinstance(v, str)]
+            known = s.dropna()
+            if len(known) and known.map(lambda v: isinstance(v, (bool, np.bool_))).all():
+                kinds[c], text[c] = "flag", s.map(lambda v: str(int(v)), na_action="ignore")  # yes, no or blank
+                continue
+            odd = [v for v in known.head(1000) if not isinstance(v, str)]
             if odd:
                 raise TypeError(f"column '{c}' mixes text with {type(odd[0]).__name__} values")
             kinds[c], text[c] = "text", s
@@ -157,13 +161,15 @@ def _write(frame: pd.DataFrame, path: Path) -> dict[str, str]:
 
 
 def _read(path: Path, kinds: Mapping[str, str]) -> pd.DataFrame:
-    raw = pd.read_csv(path, dtype={c: {"text": str, "date": str, "float": float, "int": np.int64, "bool": np.int64}[k] for c, k in kinds.items()},
+    raw = pd.read_csv(path, dtype={c: {"text": str, "flag": str, "date": str, "float": float, "int": np.int64, "bool": np.int64}[k] for c, k in kinds.items()},
                       keep_default_na=False, na_values=[""], float_precision="round_trip")
     for c, k in kinds.items():
         if k == "date":
             raw[c] = pd.to_datetime(raw[c], format="%Y-%m-%d")
         elif k == "bool":
             raw[c] = raw[c].astype(bool)
+        elif k == "flag":
+            raw[c] = raw[c].astype(object).map({"1": True, "0": False}, na_action="ignore").astype(object).where(raw[c].notna(), None)
         elif k == "text":
             raw[c] = raw[c].astype(object).where(raw[c].notna(), None)
     return raw[list(kinds)]
