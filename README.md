@@ -27,6 +27,7 @@ credentialed pricing actuary before a customer relies on it.
 | `base_rate` | expense fee, base rate with and without differential changes, extension of exposures, approximated average differential, exact re-rate off-balance on the in-force book (honors minimums and rounding), average-factor fallback | ch. 14 |
 | `classification` | one-way pure premium and loss ratio (with and without credibility), adjusted pure premium, normalization, minimum bias (balance principle, multiplicative or additive; `method="average"` for severity, equal to a Gamma GLM), sequential analysis (incl. the CDI class plan Exhibit 4 step: actual / expected pure premium, square-root credibility, balanced current complement, off-balance), filing-style territory loss ratio indications | ch. 9-10, App. E |
 | `glm` | GLM import: log-link coefficients to relativities, rebasing to a base level with intercept shift, base loss cost, +/- 2 SE bands, continuous variates, frequency x severity and peril combination, credibility blend, offsets, interaction tables, hinge functions, centering a log variate, Wald p-values. No fitting. | ch. 10 |
+| `modeling` | GLM fitting: Poisson, Gamma and Tweedie (power estimated from the data), categories, bands, splines, hinges, interactions, factors held fixed, whole-term tests, variable selection, warnings for thin or overlapping data; holdout by policy or year, lift, double lift against current rates, actual vs expected by level, stability by year, review statistics. GLM import: R, SAS, statsmodels and plain coefficient or relativity tables (CSV or Excel), with a check that reproduces the carrier's own predictions and says where any difference sits. Either way: factor tables for a v2 plan. Needs `pip install -e ".[glm]"` | ch. 10 |
 | `capping` | change by level with off-balance, W&M capping (base and non-base levels), exact multi-segment caps and floors, premium transition rule, rate impact (dislocation) distribution, sample-policy re-rate | ch. 13-14 |
 | `limits` | limited average severity, ILFs from uncensored and censored (layered) data and fitted curves, loss elimination ratios (ground-up and net), excess-layer complements, ITV rates, coinsurance | ch. 11-12 |
 | `commercial` | premium discount, loss constant, ISO-style and NCCI split experience mods, schedule rating with category ranges, large deductible premium, retrospective premium | ch. 11, 15 |
@@ -102,6 +103,11 @@ Independent checks of the factor math:
   uncapped level over the cap (`CappedLevels.over_cap_after` flags it; use
   `capped_changes_exact`), and the base rate secant solve can stall on the
   rounding step function (it now falls back to bisection).
+* `tests/modeling/` checks our fits against statsmodels (coefficients, standard
+  errors, deviance) for all three families, and `scripts/fit_synthetic_carrier.py`
+  fits the synthetic carrier's 52,350 claims with current rates held fixed: all
+  four planted gaps fall inside the 95% intervals (1.12, 1.15, 1.08, 0.93 true;
+  1.160, 1.147, 1.079, 0.933 found).
 * `tests/test_glm_crosscheck.py` fits a 30,000-policy Poisson book with
   statsmodels and glum: the two agree, `glm` import + rebasing reproduces
   their predictions to 1e-10, and `minimum_bias` equals the GLM to 1e-7.
