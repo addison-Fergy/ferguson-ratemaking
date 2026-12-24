@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
-import numpy as np
 import pandas as pd
 
 from .aggregate import Cap, LOSSES, claims_as_of, loss_summary, period_start, premium_by_period, rolling_trend

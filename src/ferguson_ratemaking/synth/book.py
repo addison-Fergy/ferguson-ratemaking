@@ -136,7 +136,6 @@ def _draw_pool(t: LineTemplate, n_policies: int, rng: np.random.Generator):
     veh["vehicle_no"] = veh.groupby("pool_id").cumcount()
     drv = drv.sort_values(["pool_id", "_experience"], ascending=[True, False]).reset_index(drop=True)
     drv["rank"] = drv.groupby("pool_id").cumcount()
-    first = drv.groupby("pool_id").head(1).set_index("pool_id")
     youngest = drv.groupby("pool_id").tail(1).set_index("pool_id")
 
     d_of = n_drv[veh.pool_id.values]

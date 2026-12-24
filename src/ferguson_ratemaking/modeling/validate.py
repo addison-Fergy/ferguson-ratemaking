@@ -13,7 +13,6 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from .fit import Fit, ModelSpec, deviance, fit
-from .model import RatingModel
 from .terms import Factor, Interaction, ModelDataError, as_columns, numeric
 
 

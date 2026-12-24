@@ -1,45 +1,62 @@
-# ferguson-ratemaking (v0.1, starter)
+# ferguson-ratemaking
 
-Deterministic implementations of the calculations in a P&C rate filing (the
-overall indication and the rating factors behind it), following *Basic
-Ratemaking*, 5th ed. (Werner & Modlin, CAS 2016). Pure Python, no runtime
-dependencies.
+The calculation engine for a P&C rate filing. It takes a carrier's data to an
+indication, a proposed rating plan, the effect on customers and the filing
+exhibits, with every judgment named, explained and approved. The same inputs
+always give the same numbers, and a finished run can be saved and replayed.
 
-**Status: pre-actuarial-review.** Every function should be checked by a
-credentialed pricing actuary before a customer relies on it.
+It has no screens, no AI and no document reading or writing. Those belong
+around it. The methods follow *Basic Ratemaking*, 5th ed. (Werner & Modlin, CAS
+2016), and go beyond it where a filing needs more.
+
+**Status: not yet reviewed by an actuary.** A credentialed pricing actuary should
+check the methods, and a filing expert the state rules, before a customer relies
+on them.
+
+New to the code? Read [docs/GUIDE.md](docs/GUIDE.md) first.
 
 ## What is here
 
-| Module | Calculations | Textbook |
+### The filing run
+
+| Module | What it covers | Textbook |
+| --- | --- | --- |
+| `data` | standard tables for policy transactions, claims, claim transactions, expenses, rate changes and summaries; saved column and code mappings per carrier; earned premium and exposure from endorsements and cancellations; triangles, counts, capped losses and trend series from claim transactions as of any date; data checks written as data with an exceptions report; ties to outside totals; triangle diagnostics and outlier screens. | ch. 3-6 |
+| `data.summary`, `run.readiness` | the same filing run from yearly premium, loss triangles and quarterly totals instead of detailed records, or a mix; totals that cannot support a step are refused with the file that would. `readiness` lists what the files at hand are enough for, what is missing, and what each further file adds | ch. 3-6 |
+| `run` | one filing run from raw tables to a balanced proposed plan: data checks, premium at current rates by policy (parallelogram beside it), development, trend, expenses, loads, indication, credibility and filed change by coverage, base rates and customer impact. Each result is cached by the content of what it uses, so a changed judgment recomputes only what follows from it. Choices carry source, reason and alternatives; runs can be compared, tested for sensitivity, saved and replayed to the same numbers | ch. 5-8, 12, 14 |
+| `run.methods` | other indication methods in the run: pure premium with fixed expense per exposure and an outside pure premium as complement, and California's permitted range (10 CCR 2644) with its own complement and a flag for a filed change outside it; modeled catastrophe loss, net cost of reinsurance and a target-return profit provision as inputs; tests of every fitted trend on years that do not overlap | ch. 7, 8, App. B, and beyond |
+| `run.factors` | factor selection inside the run: indicated factors for any rating table from a fitted model, an imported model or a one-way analysis, beside the current ones; a selection with reasons, set for a whole table or row by row; the proposed plan, base rates, customer impact and exhibits follow | ch. 9-10, 14 |
+| `run.approvals`, `exhibits.final` | approval of every judgment, setting, accepted data error and new table by name, tied to the number and its evidence, so a change to either reopens it; a final package only when all are approved, the documents agree, every stray factor has a reason and California's range is met. The list of documents a state asks for, with sources, set beside what the engine has made: California personal auto so far | beyond |
+| `exhibits` | filing exhibits as data (columns with their own rounding, totals, footnotes), current and proposed rate pages with changes marked, factor support with flags, rate impact in 5% buckets with reasons, ten sample risks worked in full, off-balance, state requirements with sources and check dates, NAIC predictive model checklist, and one check that every document shows the same numbers | ch. 14 and beyond |
+
+### Rating plans and rating models
+
+| Module | What it covers | Textbook |
+| --- | --- | --- |
+| `plan` | rating plan format v2: policies with vehicles, drivers, locations and other records inside; conditional steps, subtotals, a rounding rule on any step; exact, banded, wildcard and interpolated tables; driver assignment; results that read other coverages (umbrella, policy minimum); renewal caps that carry forward; new and renewal effective dates; save, load, fingerprint and self-checks. `from_v1` converts a `rating_plan` | ch. 2 |
+| `plan.book`, `plan.balance` | whole books priced at once on a v2 plan, same answers as the single-policy rater; records that cannot be priced are listed with the step that failed; base rates solved for every coverage together, or for the whole policy, on the real rules and published rounding. | ch. 14 |
+| `plan.builder`, `plan.templates` | building a rating plan from scratch, from a template (personal auto, homeowners) or from a filed plan: coverages, rating variables, factor tables by value, band, curve or pair, charges, minimums, rated driver; drafts can be saved unfinished, and every gap is listed in words before the plan can rate. A new structure can be taken through the filing run | ch. 2, 9 |
+| `modeling` | GLM fitting: Poisson, Gamma and Tweedie (power estimated from the data), categories, bands, splines, hinges, interactions, factors held fixed, whole-term tests, variable selection, warnings for thin or overlapping data; holdout by policy or year, lift, double lift against current rates, actual vs expected by level, stability by year, review statistics. GLM import: R, SAS, statsmodels and plain coefficient or relativity tables (CSV or Excel), with a check that reproduces the carrier's own predictions and says where any difference sits. Either way: factor tables for a v2 plan. Needs `pip install -e ".[glm]"` | ch. 10 |
+
+### Calculations, usable on their own
+
+| Module | What it covers | Textbook |
 | --- | --- | --- |
 | `exposure` | written, earned, unearned, in-force premium and exposure | ch. 4-5 |
 | `onlevel` | rate level indices, parallelogram method (any term, CY or PY) | ch. 5 |
 | `trend` | exponential / linear fits, trend factors, trend periods, two-step premium and loss trend | ch. 5-6 |
-| `development` | triangles, link ratios, simple / volume-weighted / geometric / ex-hi-lo averages, CDFs, chain ladder, BF | ch. 6 |
-| `losses` | excess (large) loss factor, ULAE ratio, non-modeled cat provision | ch. 6 |
-| `reserving` | Cape Cod (standard and generalized), Benktander, fitted tails (exponential decay, inverse power, paid to incurred), Clark growth curves with process and parameter error, Berquist-Sherman case adequacy and settlement rate, Mack standard errors, bootstrap reserve distribution | beyond ch. 6 |
 | `trend_tests` | trend standard errors, p-values, intervals, Durbin-Watson, seasonality, one-time level shifts, outliers; trend on limited and excess losses; blended outside indices | beyond ch. 6 |
+| `development` | triangles, link ratios, simple / volume-weighted / geometric / ex-hi-lo averages, CDFs, chain ladder, BF | ch. 6 |
+| `reserving` | Cape Cod (standard and generalized), Benktander, fitted tails (exponential decay, inverse power, paid to incurred), Clark growth curves with process and parameter error, Berquist-Sherman case adequacy and settlement rate, Mack standard errors, bootstrap reserve distribution | beyond ch. 6 |
+| `losses` | excess (large) loss factor, ULAE ratio, non-modeled cat provision | ch. 6 |
 | `catastrophe` | excess wind load from 20+ years, modeled average annual loss by territory with demand surge and LAE, net cost of reinsurance from an event table | beyond ch. 6 |
-| `profit` | underwriting profit for a target return on surplus after investment income and tax, policyholder funds, the return a given provision earns | beyond ch. 7 |
 | `expenses` | premium-based and exposure-based expense projection, permissible loss ratio | ch. 7 |
-| `indication` | loss ratio method (full exhibit), pure premium method | ch. 8 |
+| `profit` | underwriting profit for a target return on surplus after investment income and tax, policyholder funds, the return a given provision earns | beyond ch. 7 |
 | `credibility` | classical standard, square-root rule, Buhlmann, empirical Bühlmann-Straub (EPV/VHM estimated from several years), trended present rates complement | ch. 12 |
+| `indication` | loss ratio method (full exhibit), pure premium method | ch. 8 |
+| `california` | the 10 CCR §2644 prior approval formula (highest and lowest permitted premium), class plan factor weights and order (§2632.8), good driver discount | |
 | `implementation` | average differential change, offbalance, proposed base rate, minimum premium offset | ch. 14 |
-| `rating_plan` | rating plan as data (base rates, factor tables, interpolated tables, discounts, schedule rating, additive charges, minimums, per-step rounding), rater, tie-out check (99% within $1, total within 0.1%) | ch. 2, 14 |
-| `plan` | rating plan format v2: policies with vehicles, drivers, locations and other records inside; conditional steps, subtotals, a rounding rule on any step; exact, banded, wildcard and interpolated tables; driver assignment; results that read other coverages (umbrella, policy minimum); renewal caps that carry forward; new and renewal effective dates; save, load, fingerprint and self-checks. `from_v1` converts a `rating_plan` | ch. 2 |
-| `plan.book`, `plan.balance` | whole books priced at once on a v2 plan, same answers as the single-policy rater; records that cannot be priced are listed with the step that failed; base rates solved for every coverage together, or for the whole policy, on the real rules and published rounding. Needs numpy (`pip install -e ".[fast]"`) | ch. 14 |
-| `base_rate` | expense fee, base rate with and without differential changes, extension of exposures, approximated average differential, exact re-rate off-balance on the in-force book (honors minimums and rounding), average-factor fallback | ch. 14 |
 | `classification` | one-way pure premium and loss ratio (with and without credibility), adjusted pure premium, normalization, minimum bias (balance principle, multiplicative or additive; `method="average"` for severity, equal to a Gamma GLM), sequential analysis (incl. the CDI class plan Exhibit 4 step: actual / expected pure premium, square-root credibility, balanced current complement, off-balance), filing-style territory loss ratio indications | ch. 9-10, App. E |
-| `glm` | GLM import: log-link coefficients to relativities, rebasing to a base level with intercept shift, base loss cost, +/- 2 SE bands, continuous variates, frequency x severity and peril combination, credibility blend, offsets, interaction tables, hinge functions, centering a log variate, Wald p-values. No fitting. | ch. 10 |
-| `data` | standard tables for policy transactions, claims, claim transactions, expenses, rate changes and summaries; saved column and code mappings per carrier; earned premium and exposure from endorsements and cancellations; triangles, counts, capped losses and trend series from claim transactions as of any date; data checks written as data with an exceptions report; ties to outside totals; triangle diagnostics and outlier screens. Needs `pip install -e ".[data]"` | ch. 3-6 |
-| `run` | one filing run from raw tables to a balanced proposed plan: data checks, premium at current rates by policy (parallelogram beside it), development, trend, expenses, loads, indication, credibility and filed change by coverage, base rates and customer impact. Each result is cached by the content of what it uses, so a changed judgment recomputes only what follows from it. Choices carry source, reason and alternatives; runs can be compared, tested for sensitivity, saved and replayed to the same numbers | ch. 5-8, 12, 14 |
-| `data.summary`, `run.readiness` | the same filing run from yearly premium, loss triangles and quarterly totals instead of detailed records, or a mix; totals that cannot support a step are refused with the file that would. `readiness` lists what the files at hand are enough for, what is missing, and what each further file adds | ch. 3-6 |
-| `run.methods` | other indication methods in the run: pure premium with fixed expense per exposure and an outside pure premium as complement, and California's permitted range (10 CCR 2644) with its own complement and a flag for a filed change outside it; modeled catastrophe loss, net cost of reinsurance and a target-return profit provision as inputs; tests of every fitted trend on years that do not overlap | ch. 7, 8, App. B, and beyond |
-| `run.approvals`, `exhibits.final` | approval of every judgment, setting, accepted data error and new table by name, tied to the number and its evidence, so a change to either reopens it; a final package only when all are approved, the documents agree, every stray factor has a reason and California's range is met. The list of documents a state asks for, with sources, set beside what the engine has made: California personal auto so far | beyond |
-| `plan.builder`, `plan.templates` | building a rating plan from scratch, from a template (personal auto, homeowners) or from a filed plan: coverages, rating variables, factor tables by value, band, curve or pair, charges, minimums, rated driver; drafts can be saved unfinished, and every gap is listed in words before the plan can rate. A new structure can be taken through the filing run | ch. 2, 9 |
-| `run.factors` | factor selection inside the run: indicated factors for any rating table from a fitted model, an imported model or a one-way analysis, beside the current ones; a selection with reasons, set for a whole table or row by row; the proposed plan, base rates, customer impact and exhibits follow | ch. 9-10, 14 |
-| `exhibits` | filing exhibits as data (columns with their own rounding, totals, footnotes), current and proposed rate pages with changes marked, factor support with flags, rate impact in 5% buckets with reasons, ten sample risks worked in full, off-balance, state requirements with sources and check dates, NAIC predictive model checklist, and one check that every document shows the same numbers | ch. 14 and beyond |
-| `modeling` | GLM fitting: Poisson, Gamma and Tweedie (power estimated from the data), categories, bands, splines, hinges, interactions, factors held fixed, whole-term tests, variable selection, warnings for thin or overlapping data; holdout by policy or year, lift, double lift against current rates, actual vs expected by level, stability by year, review statistics. GLM import: R, SAS, statsmodels and plain coefficient or relativity tables (CSV or Excel), with a check that reproduces the carrier's own predictions and says where any difference sits. Either way: factor tables for a v2 plan. Needs `pip install -e ".[glm]"` | ch. 10 |
 | `capping` | change by level with off-balance, W&M capping (base and non-base levels), exact multi-segment caps and floors, premium transition rule, rate impact (dislocation) distribution, sample-policy re-rate | ch. 13-14 |
 | `limits` | limited average severity, ILFs from uncensored and censored (layered) data and fitted curves, loss elimination ratios (ground-up and net), excess-layer complements, ITV rates, coinsurance | ch. 11-12 |
 | `commercial` | premium discount, loss constant, ISO-style and NCCI split experience mods, schedule rating with category ranges, large deductible premium, retrospective premium | ch. 11, 15 |
@@ -47,6 +64,18 @@ credentialed pricing actuary before a customer relies on it.
 | `exhibit_checks` | arithmetic checks on a filing's own exhibits: column totals, dislocation table bands, averages and percent changes (the checks a regulator's objection letter makes) | |
 | `audit` | `Selection` (judgment value + source + rationale), `Step` (audit trail line) | |
 | `rounding` | half-up rounding that matches exhibits and Excel | |
+
+### Textbook reference versions
+
+Simple versions kept to reproduce printed examples line by line. New work should use
+`plan`, `plan.balance` and `modeling`. The old import paths (`ferguson_ratemaking.glm`
+and so on) still work.
+
+| Module | What it covers | Textbook |
+| --- | --- | --- |
+| `textbook.rating_plan` | rating plan as data (base rates, factor tables, interpolated tables, discounts, schedule rating, additive charges, minimums, per-step rounding), rater, tie-out check (99% within $1, total within 0.1%) | ch. 2, 14 |
+| `textbook.base_rate` | expense fee, base rate with and without differential changes, extension of exposures, approximated average differential, exact re-rate off-balance on the in-force book (honors minimums and rounding), average-factor fallback | ch. 14 |
+| `textbook.glm` | GLM import: log-link coefficients to relativities, rebasing to a base level with intercept shift, base loss cost, +/- 2 SE bands, continuous variates, frequency x severity and peril combination, credibility blend, offsets, interaction tables, hinge functions, centering a log variate, Wald p-values. | ch. 10 |
 
 ## See it work
 
@@ -65,7 +94,8 @@ pip install -e ".[dev]"            # add ,crosscheck for the GLM and spreadsheet
 pytest
 ```
 
-461 tests (the cross-checks skip without their extras or data). `tests/golden/` rebuilds textbook tables from their printed inputs
+The cross-checks skip without their extras or data. `ruff check` finds unused and
+undefined names; both run on every pull request. `tests/golden/` rebuilds textbook tables from their printed inputs
 and checks the printed outputs:
 
 | Worked example (W&M 5th ed.) | Line | Result |
@@ -94,10 +124,6 @@ and checks the printed outputs:
 | Real filing: California Casualty, CA personal auto (SERFF CALC-134242288) | Rating manual Tables 8-19 in plan format v2 with the filed driver assignment rule, priced against Exhibit 10's worked examples | All 22 checkable premiums to the dollar. The filing contradicts itself on Example 2 BI (prints $810, its factors give $952), five Example 3 band factors printed as 0, and single drivers given the married factor |
 | Real filing: Safeway, CA personal auto (SERFF PERR-133597619) | Sample vehicle worksheet with three rounding rules and added factor groups | Exact at every step: $336, $64, $566 ($966 a year; format v1 gives $970) |
 | ISO Commercial Lines Manual Rule 6 example (printed in a Swiss Re CA commercial auto filing) | Experience rating with MSL, detrend, EER, LDF | Exact: subject loss cost $260,229, includable $274,300, AER 1.160, +7.2% debit |
-
-`california.py` implements the 10 CCR §2644 prior approval formula (max/min permitted
-earned premium, investment income and profit factors, credibility complement) and the
-class plan rules: §2632.8 factor weights and order, and the good driver discount.
 
 Textbook exhibits compute from *displayed* (rounded) intermediates, so the
 tests pass `decimals=` where an exhibit rounds. With full precision the
@@ -311,7 +337,8 @@ row per rated vehicle with its rated driver's fields), `book_calibration.json`
 
 ## Rules this codebase follows
 
-1. **Pure functions.** No I/O, no clock, no randomness, no global state.
+1. **Pure calculations.** No I/O, no clock, no randomness, no global state. Only saving
+   and loading runs and plans (`run.store`, `plan.library`) and `synth` touch files.
 2. **Judgment is a parameter.** Selected trends, LDFs, tail, profit
    provision, credibility standard, expense splits are always arguments,
    ideally `Selection` objects carrying source and rationale.
@@ -343,7 +370,7 @@ toy examples. What a carrier's filing needs beyond it:
   says offsets, weights, distribution choice (Tweedie), aliasing and
   rebasing are out of scope. Source: CAS Monograph 5, *Generalized Linear
   Models for Insurance Rating* (Goldburd, Khare, Tevet, Guller), and the
-  *Practitioner's Guide to GLMs* (Anderson et al.). `glm` follows them.
+  *Practitioner's Guide to GLMs* (Anderson et al.). `textbook.glm` and `modeling` follow them.
 - **Minimum bias variants.** Only the multiplicative balance principle is
   worked. Feldblum & Brosius (2002) covers the rest.
 - **Territory ratemaking.** Ch. 11 is descriptive (spatial smoothing,

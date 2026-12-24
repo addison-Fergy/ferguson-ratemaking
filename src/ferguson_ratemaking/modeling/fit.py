@@ -14,7 +14,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from .model import RatingModel
-from .terms import Curve, Factor, Fixed, Interaction, ModelDataError, Term, as_columns, level_text, numeric
+from .terms import Factor, Fixed, Interaction, ModelDataError, Term, as_columns, level_text, numeric
 
 
 @dataclass(frozen=True)

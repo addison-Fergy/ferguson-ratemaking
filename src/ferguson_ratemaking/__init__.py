@@ -1,9 +1,12 @@
-"""Ferguson ratemaking engine: deterministic, pure-function implementations of
-the calculations in an overall rate level indication.
+"""Ferguson ratemaking engine: the calculations of a P&C rate filing, from
+carrier data to a proposed rating plan and its exhibits.
+
+Start with ``run.filing.FilingRun``; docs/GUIDE.md in the repository has a map.
 
 Conventions
 -----------
-* Every function is pure: same inputs, same output, no I/O, no hidden state.
+* Calculations are pure: same inputs, same output, no I/O, no hidden state.
+  Only ``run.store``, ``plan.library`` and ``synth`` write files.
 * Actuarial judgment ("selections") is always an explicit argument, usually an
   :class:`~ferguson_ratemaking.audit.Selection` so its source and rationale
   travel with it.

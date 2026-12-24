@@ -24,7 +24,7 @@ except ImportError as err:  # pragma: no cover
 
 from .expressions import EMPTY, Agg, Attr, Const, Expr, Fn, IsLinked, Look, Ref
 from .model import Assignment, Calculation, Plan, Rounding
-from .rater import ABSENT, Rated, RatingError, _NUMERIC, _records, apply_rounding, is_blank, rate
+from .rater import ABSENT, Rated, RatingError, _records, apply_rounding, is_blank, rate
 from .tables import TableError
 
 

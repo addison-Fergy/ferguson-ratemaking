@@ -2,7 +2,7 @@
 
     from ferguson_ratemaking.plan import Plan, Table, Calculation, rate
 
-``ferguson_ratemaking.rating_plan`` (version 1) keeps working unchanged;
+``ferguson_ratemaking.textbook.rating_plan`` (version 1) reproduces textbook examples;
 ``from_v1`` converts one of its plans.
 """
 from .builder import Charge, Draft, DraftError, Problem, add_factor, drop_factor

@@ -341,7 +341,6 @@ def draw_claims(carrier: CarrierConfig, t: LineTemplate, life: Lifecycle, manual
         offs = (rng.random(len(idx)) * span_days[idx]).astype(int)
         acc = pieces.start.to_numpy()[idx] + offs.astype("timedelta64[D]")
         # severity at the accident date, not the piece's midpoint
-        base = pd.Timestamp(rsk["base_date"])
         mid = (pieces.start + (pieces.stop - pieces.start) / 2).to_numpy()[idx]
         shift = np.log(_at(truth.index, f"severity_{cov}", acc) / _at(truth.index, f"severity_{cov}", mid))
         x = np.exp(mu[idx] + shift + s * rng.standard_normal(len(idx)))
