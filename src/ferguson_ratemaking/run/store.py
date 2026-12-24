@@ -26,6 +26,7 @@ from ..plan.tables import Band
 from .choices import Choice, Pick, Selected
 from .factors import FactorStudy
 from .filing import ExpenseRule, FilingRun, LogEntry, Settings
+from . import methods
 from .graph import Cache, Step, engine_version
 
 FORMAT = "ferguson.run/1"
@@ -119,6 +120,8 @@ def _encode(x: Any) -> Any:
         return {"pick": x.label}
     if isinstance(x, ExpenseRule):
         return {"expense_rule": vars(x)}
+    if isinstance(x, methods.INPUTS):
+        return {"input": [type(x).__name__, {k: _encode(v) for k, v in vars(x).items()}]}
     if isinstance(x, Selected):
         return {"selected": [x.start.label, _encode(x.by_hand)]}
     if isinstance(x, FactorStudy):
@@ -142,6 +145,9 @@ def _decode(x: Any) -> Any:
     if not isinstance(x, dict):
         return x
     (tag, v), = x.items()
+    if tag == "input":
+        kind = {t.__name__: t for t in methods.INPUTS}[v[0]]
+        return kind(**{k: _decode(a) for k, a in v[1].items()})
     return {"pick": lambda: Pick(v), "expense_rule": lambda: ExpenseRule(**v), "date": lambda: date.fromisoformat(v),
             "selected": lambda: Selected(Pick(v[0]), _decode(v[1])), "study": lambda: FactorStudy(**{k: _decode(a) for k, a in v.items()}), "band": lambda: Band(*v),
             "map": lambda: {_decode(a): _decode(b) for a, b in v}, "list": lambda: tuple(_decode(a) for a in v)}[tag]()
