@@ -90,6 +90,7 @@ ABILITIES: tuple[Ability, ...] = (
     Ability("rate pages", (Route(("rating plan", "book"), "current and proposed pages with changes marked"),), after=("new base rates",)),
     Ability("factors from a carrier's GLM", (
         Route(("model table", "model predictions"), "read in and proved against the carrier's predictions"), Route(("model table",), "read in, without proof")), essential=False),
+    Ability("factors from one-way analysis", (Route(("rating plan", "modeling data"), "losses against exposure or premium, by level of each rating variable"),), essential=False),
     Ability("factors from a new GLM", (Route(("modeling data",), "fitted here"),), essential=False),
 )
 

@@ -18,9 +18,20 @@ class Pick:
 
 
 @dataclass(frozen=True)
+class Selected:
+    """Factors: one of the alternatives, with some rows set by hand, each with its reason."""
+
+    start: Pick
+    by_hand: tuple[tuple[tuple[Any, ...], float, str], ...] = ()  # (row, factor, reason)
+
+    def __str__(self) -> str:
+        return self.start.label + (f", {len(self.by_hand)} set by hand" if self.by_hand else "")
+
+
+@dataclass(frozen=True)
 class Choice:
     name: str
-    value: Any  # number, tuple of numbers, mapping, or Pick
+    value: Any  # number, tuple of numbers, mapping, Pick, or Selected
     source: str = DEFAULT  # who: "actuary", "prior filing", ...
     rationale: str = ""
 
