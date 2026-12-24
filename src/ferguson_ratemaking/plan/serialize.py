@@ -62,6 +62,15 @@ def _decode(x: Any) -> Any:
     return x
 
 
+encode, decode = _encode, _decode
+
+
+def register(types: dict[str, type]) -> None:
+    """Let other plain dataclasses that hold plan pieces, such as a draft, be saved the same way."""
+    _TYPES.update(types)
+    _NAMES.update({c: n for n, c in types.items()})
+
+
 def to_dict(plan: Plan) -> dict:
     return {"format": FORMAT, "plan": _encode(plan)}
 

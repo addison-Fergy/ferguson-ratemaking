@@ -190,7 +190,11 @@ def factor_exhibits(run: FilingRun, table: str) -> tuple[FactorSupport, ...]:
                            interval=None if all(r.low is None for r in rows) else {r.cells: (r.low, r.high) for r in rows},
                            credibility=None if all(r.credibility is None for r in rows) else {r.cells: r.credibility for r in rows})
         notes = (f"indicated: {ev.source}, with {' / '.join(map(str, held))} held at its current factor", f"selected: {choice.value}, by {choice.source}", *ev.notes)
-        out.append(replace(f, exhibit=replace(f.exhibit, footnotes=(*f.exhibit.footnotes, *notes))))
+        marks = f.exhibit.marks
+        if table not in {t.name for t in run.current_plan.tables}:
+            marks = tuple(m for m in marks if not m.fact.startswith("current rate/"))
+            notes += ("this table is new: the current column is its starting factor in the new plan",)
+        out.append(replace(f, exhibit=replace(f.exhibit, marks=marks, footnotes=(*f.exhibit.footnotes, *notes))))
     return tuple(out)
 
 
@@ -256,11 +260,12 @@ def package(run: FilingRun, *, samples: int = 10, describe: Sequence[str] = (), 
         out += [f.exhibit for f in factor_exhibits(run, s.table)]
     out.append(judgment_exhibit(run))
     for s in run.studies:
-        known |= {rate_fact(s.table, cells): v for cells, v in run[f"factors/{s.table}"].table.rows} | {"current " + rate_fact(s.table, cells): v for cells, v in run.current_plan.table(s.table).rows}
+        known |= {rate_fact(s.table, cells): v for cells, v in run[f"factors/{s.table}"].table.rows}
+        known |= {"current " + rate_fact(t.name, cells): v for t in run.current_plan.tables if t.name == s.table for cells, v in t.rows}
     if "proposed plan" not in run.graph.steps:
         return _finish(Package(run.id, tuple(out), None, None, (), known, None, {}))
     current, proposed = run.current_plan, run["proposed plan"][0]
-    new = current
+    new = run.starting_plan
     for t in run.changed_tables:
         new = new.with_table(t)
     r = rebalance(current, new, run.book, {c: run[f"filed rate/{c}"] for c in run.settings.coverages if c in current.coverages})
