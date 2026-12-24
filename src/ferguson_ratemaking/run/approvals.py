@@ -1,0 +1,133 @@
+"""Who approved each judgment, and whether what they approved is still what the run says.
+
+An approval is tied to the number a judgment came out at and to the evidence
+behind it. Change either, by hand or through new data, and the approval no
+longer counts until someone looks again. Going back to what was approved
+restores it. A draft needs no approvals; a final package needs all of them.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from .choices import DEFAULT, Pick
+from .graph import content_hash
+
+SETTINGS = "settings"
+
+
+@dataclass(frozen=True)
+class Approval:
+    item: str
+    number: str  # fingerprint of the value approved
+    evidence: str  # fingerprint of what it rested on
+    by: str
+    when: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Review:
+    item: str
+    value: Any  # what is being approved, as the run resolves it
+    shown: str
+    status: str  # approved | changed | evidence changed | open
+    by: str = ""
+    when: str = ""
+    note: str = ""
+
+    @property
+    def approved(self) -> bool:
+        return self.status == "approved"
+
+
+def items(run: Any) -> dict[str, tuple[Any, Any]]:
+    """Everything a person answers for: item -> (what it came out at, the evidence)."""
+    out: dict[str, tuple[Any, Any]] = {}
+    for name in run.choices:
+        out[name] = _resolved(run, name)
+    s = run.settings
+    out[SETTINGS] = ({f: getattr(s, f) for f in s.__dataclass_fields__ if f != "accepted"}, None)
+    report = run["data checks"]
+    for check, reason in (s.accepted or {}).items():
+        out[f"accepted data error/{check}"] = (reason, [(e.message, e.rows) for e in report.exceptions if e.check == check])
+    warnings = [(e.check, e.message) for e in report.exceptions if e.severity != "error"]
+    if warnings:
+        out["data warnings"] = (warnings, None)
+    if run.new_plan is not None:
+        out["new plan"] = (run.new_plan, None)
+    for t in run.new_factors:
+        out[f"new table/{t.name}"] = (t, None)
+    return out
+
+
+def _resolved(run: Any, name: str) -> tuple[Any, Any]:
+    """A pick is approved as the number it gives, so new data that moves it reopens it."""
+    value = run.choices[name].value
+    kind, _, of = name.partition("/")
+    if kind == "factors":
+        f = run[f"factors/{of}"]
+        return f.values, f.evidence
+    if kind == "profit provision":
+        d = run["profit provision"]
+        return d.value, dict(d.alternatives)
+    if kind in ("development", "tail", "loss basis"):
+        d = run[f"development/{of}"]
+        return {"development": d.selected, "tail": d.tail, "loss basis": value}[kind], (d.triangle, dict(d.averages))
+    if kind == "loss trend":
+        t = run[f"trend/{of}"]
+        return t.annual, t.data
+    if kind == "on-level method":
+        d = run[f"on-level/{of}"]
+        return d.value, dict(d.alternatives)
+    if kind in ("excess load", "catastrophe ratio"):
+        d = run[f"loads/{of}"]["excess" if kind == "excess load" else "catastrophe"]
+        return d.value, dict(d.alternatives)
+    if kind in ("ultimate method", "expected loss ratio"):
+        u = run[f"ultimates/{of}"]
+        # the answer is this method's ultimates; the others, and the reported losses, are what it was chosen from
+        return (value, tuple(y.selected for y in u)), u
+    if kind == "complement":
+        return run[f"indication/{of}"].complement, None
+    if kind == "fixed expense":
+        return run[f"indication/{of}"].pure_premium.fixed_expense, run[f"expenses/{of}"].fixed_per_exposure
+    if kind == "filed change":
+        i = run[f"indication/{of}"]
+        return float(run[f"filed/{of}"].value), (i.indicated_change, i.credibility_weighted_change, i.permitted)
+    if kind == "premium trend":
+        return value, run[f"premium/{of}"]
+    return value, None
+
+
+def _shown(run: Any, name: str, value: Any) -> str:
+    if name in run.choices:
+        chosen = run.choices[name].value
+        text = str(chosen.label if isinstance(chosen, Pick) else chosen)
+        return f"{text}: {value:.4g}" if not isinstance(chosen, float) and isinstance(value, float) else text
+    return {SETTINGS: "the run's settings", "data warnings": f"{len(value)} open warnings" if isinstance(value, list) else "",
+            "new plan": getattr(value, "name", "")}.get(name, value if isinstance(value, str) else getattr(value, "name", ""))
+
+
+def review(run: Any) -> tuple[Review, ...]:
+    given = {a.item: a for a in run.approvals}
+    out = []
+    for name, (value, evidence) in items(run).items():
+        a = given.get(name)
+        shown = _shown(run, name, value)
+        if a is None:
+            out.append(Review(name, value, shown, "open"))
+            continue
+        status = "changed" if content_hash(value) != a.number else "evidence changed" if content_hash(evidence) != a.evidence else "approved"
+        out.append(Review(name, value, shown, status, a.by, a.when, a.note))
+    return tuple(out)
+
+
+def approve(run: Any, names: list[str], by: str, when: str, note: str = "") -> tuple[Approval, ...]:
+    if not by.strip() or by == DEFAULT:
+        raise ValueError("an approval needs the name of the person who gives it")
+    known = items(run)
+    unknown = [n for n in names if n not in known]
+    if unknown:
+        raise KeyError(f"there is nothing called {', '.join(unknown)} to approve")
+    new = {n: Approval(n, content_hash(known[n][0]), content_hash(known[n][1]), by, when, note) for n in names}
+    return (*(a for a in run.approvals if a.item not in new), *new.values())

@@ -1,0 +1,507 @@
+[
+ {
+  "state": "CA",
+  "line": "personal auto",
+  "documents": [
+   {
+    "id": "application",
+    "title": "Prior Approval Rate Application",
+    "asks": "The Department's workbook: insurer, filing type, rate impact, premium reconciliation, program detail, fees, forms and rules.",
+    "when": "always",
+    "shows": [
+     "Summary"
+    ],
+    "who": "form",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "affidavit",
+    "title": "Affidavit",
+    "asks": "Signed by an authorized representative of the insurer.",
+    "when": "always",
+    "shows": [],
+    "who": "signature",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "memorandum",
+    "title": "Filing Memorandum",
+    "asks": "Explains the filing and supports the premium, development and trend selections.",
+    "when": "always",
+    "shows": [
+     "Judgments"
+    ],
+    "who": "writing",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "rate template",
+    "title": "Prior Approval Rate Template",
+    "asks": "The Department's workbook: yield and tax, excluded expense, ratemaking data by coverage and the permitted range.",
+    "when": "rate change",
+    "shows": [
+     "Change, {coverage}",
+     "Indication, {coverage}"
+    ],
+    "who": "form",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24",
+    "note": "every coverage needs its own page, including those whose rate does not change"
+   },
+   {
+    "id": "standard exhibits",
+    "title": "Standard Exhibits Template",
+    "asks": "The Department's workbook that holds Exhibits 1, 2, 3, 5, 7, 8 and 10.",
+    "when": "rate change",
+    "shows": [],
+    "who": "form",
+    "source": "CDI Prior Approval Rate Filing Information page",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "stacked rate changes",
+    "title": "Stacked Rate Change Template",
+    "asks": "Rate changes that overlap in customers' renewals.",
+    "when": "rate change",
+    "shows": [],
+    "who": "form",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 1",
+    "title": "Filing History",
+    "asks": "The Department's file numbers for this program's filings in the last three years.",
+    "when": "rate change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 2",
+    "title": "Rate Change History",
+    "asks": "Approved rate changes needed to bring premium to the current level, with file numbers and dates. For annual policies, usually eight years.",
+    "when": "rate change",
+    "shows": [
+     "Rate history"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 3",
+    "title": "Policy Term Distribution",
+    "asks": "Policy terms available and the share of business in each.",
+    "when": "rate change",
+    "shows": [
+     "Policy terms"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 4",
+    "title": "Premium Adjustment Factor",
+    "asks": "How premium is brought to the current rate level.",
+    "when": "rate change",
+    "shows": [
+     "Indication, {coverage}"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24",
+    "confirmed": false,
+    "note": "title taken from the 2011 edition"
+   },
+   {
+    "id": "exhibit 5",
+    "title": "Premium Trend",
+    "asks": "27 quarters of exposure, premium and premium at current rates, with fitted trends.",
+    "when": "rate change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24",
+    "note": "the engine takes the premium trend as a judgment and does not fit it"
+   },
+   {
+    "id": "exhibit 6",
+    "title": "Miscellaneous Fees and Other Charges",
+    "asks": "Fees by year.",
+    "when": "rate change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 7",
+    "title": "Loss and Defense and Cost Containment Expense (DCCE) Development",
+    "asks": "Annual triangles without catastrophes: paid and incurred loss, defense cost, reported, paid and closed counts.",
+    "when": "rate change",
+    "shows": [
+     "Triangle, {coverage}",
+     "Development, {coverage}"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24",
+    "note": "the engine shows the loss basis selected; the Department asks for the other triangles too"
+   },
+   {
+    "id": "exhibit 8",
+    "title": "Loss and DCCE Trend",
+    "asks": "27 quarters of exposure, claims and paid losses, with frequency and severity trends and outside Fast Track data.",
+    "when": "rate change",
+    "shows": [
+     "Trend, {coverage}",
+     "Trend tests, {coverage}"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24",
+    "note": "Fast Track data has to be added"
+   },
+   {
+    "id": "exhibit 9",
+    "title": "Catastrophe Adjustment",
+    "asks": "The catastrophe factor from long-term experience, for coverages where catastrophes occur.",
+    "when": "rate change",
+    "shows": [
+     "Change, {coverage}"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 11",
+    "title": "Ancillary Income",
+    "asks": "Ancillary income by type.",
+    "when": "rate change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 13",
+    "title": "Variance Request",
+    "asks": "Each variance asked for, with its support.",
+    "when": "variance",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 14",
+    "title": "Rate Distribution",
+    "asks": "How the change is spread among programs, coverages or territories.",
+    "when": "rate change",
+    "shows": [
+     "Summary",
+     "Off-balance"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 15",
+    "title": "Exhibit 15",
+    "asks": "Listed among the exhibits every rate filing submits.",
+    "when": "rate change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24",
+    "confirmed": false,
+    "note": "its title and content were not readable in the current instructions"
+   },
+   {
+    "id": "exhibit 17",
+    "title": "Super Group Corporate Structure Verification Exhibit",
+    "asks": "Compliance with Insurance Code 1861.16(c).",
+    "when": "super group",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibit 18",
+    "title": "Rules and Eligibility Guidelines",
+    "asks": "Rule changes, their support and their rate impact.",
+    "when": "rule change",
+    "shows": [
+     "Rate impact, uncapped"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "exhibits 19 to 21",
+    "title": "Exhibits 19, 20 and 21",
+    "asks": "Listed among the exhibits every rate filing submits.",
+    "when": "rate change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24",
+    "confirmed": false,
+    "note": "their titles and content were not readable in the current instructions"
+   },
+   {
+    "id": "rate manual",
+    "title": "Rate manual pages",
+    "asks": "A clean copy of the current pages, a copy marked with the changes, and a clean copy of the proposed pages.",
+    "when": "rate change",
+    "shows": [
+     "Rate page: *"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "eligibility guidelines",
+    "title": "Eligibility guidelines",
+    "asks": "A complete copy with every rate filing.",
+    "when": "rate change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "group information",
+    "title": "Insurer Group Information",
+    "asks": "Each affiliated company the filing covers.",
+    "when": "group filing",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "model forms",
+    "title": "Non-Catastrophe Model Form and model disclosure",
+    "asks": "One page and one form for each model used.",
+    "when": "model",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 1",
+    "title": "Class plan, Explanatory Memorandum",
+    "asks": "The filing's purpose and a summary of the changes.",
+    "when": "factor change",
+    "shows": [],
+    "who": "writing",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 2",
+    "title": "Class plan, Filing History",
+    "asks": "Rate, class plan and symbol filings in the last three years.",
+    "when": "factor change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 3",
+    "title": "Class plan, Data Availability",
+    "asks": "Why any required data is not available, and what was used instead.",
+    "when": "factor change",
+    "shows": [],
+    "who": "writing",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 4",
+    "title": "Class plan, Sequential Analysis",
+    "asks": "The method, the order of the factors and how relativities were derived.",
+    "when": "factor change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 5",
+    "title": "Class plan, Frequency and Severity Bands Development",
+    "asks": "How territory bands were built, and each ZIP code's band.",
+    "when": "factor change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 6",
+    "title": "Class plan, Relativities for Each Rating Factor",
+    "asks": "Categories and relativities for each factor, with support.",
+    "when": "factor change",
+    "shows": [
+     "Factor support: *"
+    ],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 7",
+    "title": "Class plan, Factor Weights",
+    "asks": "Weights for each coverage, showing the mandatory factors in order.",
+    "when": "factor change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 8",
+    "title": "Class plan, Revenue Neutral",
+    "asks": "How the plan was kept revenue neutral, where it applies.",
+    "when": "factor change",
+    "shows": [
+     "Off-balance"
+    ],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 9",
+    "title": "Class plan, Development of Rate Manual",
+    "asks": "How manual rates follow from relativities and base rates.",
+    "when": "factor change",
+    "shows": [
+     "Off-balance"
+    ],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 10",
+    "title": "Class plan, Rating Logic",
+    "asks": "The calculation for each rating profile, with the good driver discount last.",
+    "when": "factor change",
+    "shows": [
+     "Sample risk*"
+    ],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 11",
+    "title": "Class plan, Good Driver Discount Guidelines",
+    "asks": "The discount's guidelines.",
+    "when": "factor change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 12",
+    "title": "Class plan, Rate Manual",
+    "asks": "The proposed rate manual.",
+    "when": "factor change",
+    "shows": [
+     "Rate page: *"
+    ],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 13",
+    "title": "Class plan, Underwriting Guidelines",
+    "asks": "The program's underwriting guidelines.",
+    "when": "factor change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan exhibit 14",
+    "title": "Class plan, Symbols and Vehicle Series",
+    "asks": "How symbols or vehicle series were set or changed.",
+    "when": "factor change",
+    "shows": [],
+    "who": "carrier",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   },
+   {
+    "id": "class plan application",
+    "title": "Class Plan Application",
+    "asks": "The Department's form for changed rating factors, filed beside the rate application.",
+    "when": "factor change",
+    "shows": [],
+    "who": "form",
+    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
+    "last_checked": "2026-12-24"
+   }
+  ]
+ }
+]
