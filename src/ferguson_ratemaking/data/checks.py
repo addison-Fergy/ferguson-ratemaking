@@ -87,6 +87,23 @@ def same_facts(df: pd.DataFrame, tables: Tables, *, columns: Sequence[str], igno
 
 
 @_kind
+def one_value(df: pd.DataFrame, tables: Tables, *, column: str, same_as: str | None = None, **_: Any):
+    """A filing is for one state. Rows of another would be added into the same totals."""
+    def names(t: pd.DataFrame) -> pd.Series:
+        v = t[column].astype("string").str.strip().str.upper()
+        return v.mask(v == "")
+    mine = names(df)
+    share = mine.value_counts()
+    if len(share) > 1:
+        yield (f"{column} has {len(share)} values ({', '.join(f'{k}: {n:,} rows' for k, n in share.head(5).items())}), and their numbers would be added together; "
+               f"keep one {column}", mine.notna() & (mine != share.index[0]), None, None)
+    elif len(share) and same_as in tables and column in tables[same_as]:
+        theirs = names(tables[same_as]).dropna().unique()
+        if len(theirs) and share.index[0] not in theirs:
+            yield f"{column} is {share.index[0]} here but {', '.join(sorted(theirs))} in {same_as}", mine.notna(), None, None
+
+
+@_kind
 def date_order(df: pd.DataFrame, tables: Tables, *, first: str, then: str, **_: Any):
     if first in df and then in df:
         bad = df[then] < df[first]
@@ -369,6 +386,9 @@ def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
     P, C, T = "policy_transactions", "claims", "claim_transactions"
     out = [
         Check("repeated transaction", "unique", P, settings={"columns": ["transaction_id", "coverage"]}),
+        Check("one state", "one_value", P, settings={"column": "state"}),
+        Check("one state", "one_value", C, settings={"column": "state", "same_as": P}),
+        Check("one state", "one_value", "expenses", settings={"column": "state"}),
         Check("policy dates in order", "date_order", P, settings={"first": "effective_date", "then": "expiration_date"}),
         Check("return premium is negative", "sign", P, settings={"column": "written_premium", "when": "transaction_type", "values": ["cancellation"], "expect": "negative"}),
         Check("new premium is positive", "sign", P, settings={"column": "written_premium", "when": "transaction_type", "values": ["new", "renewal"], "expect": "positive"}),
