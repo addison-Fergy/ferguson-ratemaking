@@ -27,6 +27,7 @@ credentialed pricing actuary before a customer relies on it.
 | `base_rate` | expense fee, base rate with and without differential changes, extension of exposures, approximated average differential, exact re-rate off-balance on the in-force book (honors minimums and rounding), average-factor fallback | ch. 14 |
 | `classification` | one-way pure premium and loss ratio (with and without credibility), adjusted pure premium, normalization, minimum bias (balance principle, multiplicative or additive; `method="average"` for severity, equal to a Gamma GLM), sequential analysis (incl. the CDI class plan Exhibit 4 step: actual / expected pure premium, square-root credibility, balanced current complement, off-balance), filing-style territory loss ratio indications | ch. 9-10, App. E |
 | `glm` | GLM import: log-link coefficients to relativities, rebasing to a base level with intercept shift, base loss cost, +/- 2 SE bands, continuous variates, frequency x severity and peril combination, credibility blend, offsets, interaction tables, hinge functions, centering a log variate, Wald p-values. No fitting. | ch. 10 |
+| `data` | standard tables for policy transactions, claims, claim transactions, expenses, rate changes and summaries; saved column and code mappings per carrier; earned premium and exposure from endorsements and cancellations; triangles, counts, capped losses and trend series from claim transactions as of any date; data checks written as data with an exceptions report; ties to outside totals; triangle diagnostics and outlier screens. Needs `pip install -e ".[data]"` | ch. 3-6 |
 | `modeling` | GLM fitting: Poisson, Gamma and Tweedie (power estimated from the data), categories, bands, splines, hinges, interactions, factors held fixed, whole-term tests, variable selection, warnings for thin or overlapping data; holdout by policy or year, lift, double lift against current rates, actual vs expected by level, stability by year, review statistics. GLM import: R, SAS, statsmodels and plain coefficient or relativity tables (CSV or Excel), with a check that reproduces the carrier's own predictions and says where any difference sits. Either way: factor tables for a v2 plan. Needs `pip install -e ".[glm]"` | ch. 10 |
 | `capping` | change by level with off-balance, W&M capping (base and non-base levels), exact multi-segment caps and floors, premium transition rule, rate impact (dislocation) distribution, sample-policy re-rate | ch. 13-14 |
 | `limits` | limited average severity, ILFs from uncensored and censored (layered) data and fitted curves, loss elimination ratios (ground-up and net), excess-layer complements, ITV rates, coinsurance | ch. 11-12 |
@@ -103,6 +104,11 @@ Independent checks of the factor math:
   uncapped level over the cap (`CappedLevels.over_cap_after` flags it; use
   `capped_changes_exact`), and the base rate secant solve can stall on the
   rounding step function (it now falls back to bisection).
+* `tests/intake/` rebuilds the synthetic carrier's premium, exposure and
+  triangles from raw transactions and matches its own summaries to the cent;
+  `scripts/check_messy_carrier.py` runs the standard checks on the messy copy
+  and finds the defect behind each of the ten answer key entries it covers (the
+  bordereau's territory codes and the stale manual page are not in that script).
 * `tests/modeling/` checks our fits against statsmodels (coefficients, standard
   errors, deviance) for all three families, and `scripts/fit_synthetic_carrier.py`
   fits the synthetic carrier's 52,350 claims with current rates held fixed: all
