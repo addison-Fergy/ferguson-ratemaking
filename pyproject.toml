@@ -7,6 +7,8 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "hypothesis>=6"]
+# pricing whole books at once and solving base rates (ferguson_ratemaking.plan.book, .balance)
+fast = ["numpy"]
 # independent cross-checks: statsmodels / glum GLMs, spreadsheet recomputation
 crosscheck = ["numpy", "statsmodels", "glum", "openpyxl", "pyreadr"]
 # synthetic carrier generator (ferguson_ratemaking.synth)

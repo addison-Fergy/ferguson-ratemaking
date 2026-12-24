@@ -27,6 +27,9 @@ class MissingField(RatingError):
     pass
 
 
+ABSENT = object()  # the record has no such field, so look on the record above
+
+
 def apply_rounding(x: float, r: Rounding | None) -> float:
     if r is None:
         return x
@@ -160,16 +163,16 @@ class Evaluator:
 
     def _find(self, name: str, s: Scope) -> Any:
         for n in s.nodes:
-            if name in n.record:
-                return n.record[name]
+            v = _dig(n.record, name)
+            if v is not ABSENT:
+                return v
         if "." in name:
             head, rest = name.split(".", 1)
             for n in s.nodes:
                 if head in n.links:
                     target = n.links[head]
-                    return None if target is None else _dig(target.record, rest)
-                if isinstance(n.record.get(head), Mapping):
-                    return _dig(n.record[head], rest)
+                    v = ABSENT if target is None else _dig(target.record, rest)
+                    return None if v is ABSENT else v
         return None
 
     def reference(self, e: Ref, s: Scope) -> Any:
@@ -264,11 +267,12 @@ def _descendants(node: Node, levels: Sequence[str]) -> list[Node]:
 
 
 def _dig(rec: Mapping[str, Any], path: str) -> Any:
+    """``rec["a"]["b"]`` for "a.b"; ABSENT when the record has no such field."""
     if path in rec:
         return rec[path]
     head, _, rest = path.partition(".")
     inner = rec.get(head)
-    return _dig(inner, rest) if rest and isinstance(inner, Mapping) else None
+    return _dig(inner, rest) if rest and isinstance(inner, Mapping) else ABSENT
 
 
 _NUMERIC = {
