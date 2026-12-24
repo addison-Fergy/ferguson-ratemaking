@@ -27,6 +27,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "ferguson_ratemaking.synth" = ["templates/*.json", "carriers/*.json", "data/*"]
+"ferguson_ratemaking.exhibits" = ["*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
