@@ -24,8 +24,9 @@ import pandas as pd
 from ..capping import dislocation
 from ..credibility import classical_full_credibility_claims, credibility_weighted, square_root_credibility
 from ..data.aggregate import Cap, loss_summary, premium_by_period, trend_data, triangle
+from ..data import summary as totals
 from ..data.checks import Check, Report, run_checks, standard_checks
-from ..data.schema import Loaded
+from ..data.schema import DataException, Loaded
 from ..development import (
     Triangle, age_to_ultimate, average_excluding_high_low, bornhuetter_ferguson_ultimate, geometric_average, simple_average,
     volume_weighted_average,
@@ -40,6 +41,7 @@ from ..trend import average_accident_date_future, average_written_date_future, e
 from .choices import Choice, Decided, Pick, decide
 from .graph import Cache, Event, Graph, Step, content_hash, engine_version, evaluate
 
+RUN_TABLES = ("policy_transactions", "claims", "claim_transactions", "rate_changes", "expenses", "premium_summary", "loss_summary", "quarterly_losses")
 ULTIMATE_METHODS = ("chain ladder", "bornhuetter-ferguson", "benktander", "cape cod")
 LOSS_BASES = {"incurred": ("incurred_loss", "incurred_alae"), "paid": ("paid_loss", "paid_alae")}
 
@@ -64,6 +66,7 @@ class Settings:
     loss_cap: float | None = None  # per claim (or occurrence); the excess is spread over all years
     ulae_category: str | None = "ulae"
     expense_rules: Mapping[str, ExpenseRule] | None = None  # by category; None treats all as variable with written premium
+    past_terms: Mapping[int, float] | None = None  # policy length in months -> share of premium, for yearly premium totals; None is term_months
     accepted: Mapping[str, str] | None = None  # data check -> why its errors may stand
     plan_changes: bool = True  # build the proposed plan when a rating plan and book are given
 
@@ -137,14 +140,48 @@ class Impact:
     proposed: np.ndarray
 
 
-def standard_choices(s: Settings, *, profit: float = 0.05) -> tuple[Choice, ...]:
+@dataclass(frozen=True)
+class Sources:
+    """Which tables the run reads. Detailed records are used where they are given, totals where they are not."""
+
+    premium: str  # detail | totals
+    losses: str
+    quarterly: bool = True  # is there a quarterly loss series to fit trends to
+
+    @classmethod
+    def of(cls, tables: Mapping[str, Any]) -> "Sources":
+        gone = []
+        premium = "detail" if "policy_transactions" in tables else "totals" if "premium_summary" in tables else ""
+        losses = "detail" if {"claims", "claim_transactions"} <= set(tables) else "totals" if "loss_summary" in tables else ""
+        if not premium:
+            gone.append("policy_transactions or premium_summary")
+        if not losses:
+            gone.append("claims and claim_transactions, or loss_summary")
+        gone += [t for t in ("rate_changes", "expenses") if t not in tables]
+        if gone:
+            raise ValueError(f"the run needs {'; '.join(gone)}")
+        return cls(premium, losses, losses == "detail" or "quarterly_losses" in tables)
+
+    @property
+    def tables(self) -> tuple[str, ...]:
+        return (*(("policy_transactions",) if self.premium == "detail" else ("premium_summary",)),
+                *(("claims", "claim_transactions") if self.losses == "detail" else ("loss_summary",)),
+                *(("quarterly_losses",) if self.losses == "totals" and self.quarterly else ()))
+
+
+DETAIL = Sources("detail", "detail")
+
+
+def standard_choices(s: Settings, *, profit: float = 0.05, sources: Sources = DETAIL) -> tuple[Choice, ...]:
     """A starting point for every judgment, marked as not reviewed."""
+    trend = "frequency and severity, 12 points" if sources.quarterly else "frequency and severity, all years"
+    level = "by policy" if sources.premium == "detail" else "parallelogram"
     out = [Choice("profit provision", profit), Choice("full credibility claims", round(classical_full_credibility_claims(0.90, 0.05)))]
     for c in s.coverages:
         out += [Choice(f"development/{c}", Pick("volume weighted, all years")), Choice(f"tail/{c}", 1.0),
                 Choice(f"loss basis/{c}", "incurred"), Choice(f"ultimate method/{c}", "chain ladder"), Choice(f"expected loss ratio/{c}", None),
-                Choice(f"loss trend/{c}", Pick("frequency and severity, 12 points")), Choice(f"premium trend/{c}", 0.0),
-                Choice(f"on-level method/{c}", "by policy"), Choice(f"excess load/{c}", Pick("all years")),
+                Choice(f"loss trend/{c}", Pick(trend)), Choice(f"premium trend/{c}", 0.0),
+                Choice(f"on-level method/{c}", level), Choice(f"excess load/{c}", Pick("all years")),
                 Choice(f"catastrophe ratio/{c}", Pick("all years")), Choice(f"complement/{c}", Pick("no change")),
                 Choice(f"filed change/{c}", Pick("credibility weighted"))]
     return tuple(out)
@@ -153,7 +190,7 @@ def standard_choices(s: Settings, *, profit: float = 0.05) -> tuple[Choice, ...]
 # ---- the steps -------------------------------------------------------------------
 
 def _checks(g: Mapping[str, Any]) -> Report:
-    tables = {k: g[k] for k in ("policy_transactions", "claims", "claim_transactions", "rate_changes", "expenses")}
+    tables = {k: g[k] for k in RUN_TABLES if k in g}
     base = run_checks(tables, (*standard_checks(g["settings.valuation"]), *g["extra checks"]))
     return replace(base, exceptions=tuple(g["loading exceptions"]) + base.exceptions)
 
@@ -176,6 +213,21 @@ def _premium(c: str):
     def step(g: Mapping[str, Any]) -> pd.DataFrame:
         f = premium_by_period(_for(g["policy_transactions"], c), g["settings.valuation"])
         return f.assign(year=f.period_start.dt.year).drop(columns=["period_start", "coverage"]).set_index("year", drop=False)
+    return step
+
+
+def _premium_totals(c: str):
+    def step(g: Mapping[str, Any]) -> pd.DataFrame:
+        return totals.premium_years(totals.one_coverage(g["premium_summary"], c, "premium summary"), g["settings.valuation"])
+    return step
+
+
+def _loss_totals(c: str):
+    def step(g: Mapping[str, Any]) -> pd.DataFrame:
+        s = totals.losses(totals.one_coverage(g["loss_summary"], c, "loss summary"), g["settings.valuation"], g["settings.loss_cap"])
+        if "reported" not in s or s.reported.isna().any():
+            raise ValueError("the loss summary needs reported claim counts; credibility rests on them")
+        return s
     return step
 
 
@@ -235,11 +287,7 @@ def _on_level(c: str):
     """
     def step(g: Mapping[str, Any]) -> Decided:
         t = _for(g["policy_transactions"], c)
-        r = g["rate_changes"]
-        if "coverage" in r and r.coverage.notna().any():
-            r = r[(r.coverage == c) | r.coverage.isna()]
-        # every change in force before the new rates start, including one after the valuation date
-        r = r[r.effective_date < pd.Timestamp(g["settings.effective"])].sort_values("effective_date")
+        r = _changes(g, c)
         began = t.term_effective_date if "term_effective_date" in t else t.effective_date
         factor = np.ones(len(t))
         renewal = r.renewal_date.fillna(r.effective_date) if "renewal_date" in r else r.effective_date
@@ -251,20 +299,50 @@ def _on_level(c: str):
             year=lambda d: d.period_start.dt.year).set_index("year").earned_premium
         earned = g[f"premium/{c}"].earned_premium
         by_policy = {int(y): float(level[y] / earned[y]) if earned[y] else 1.0 for y in earned.index}
-        by_area = _parallelogram(t, r, list(by_policy))
+        by_area = _parallelogram(_term_mix(t), r, list(by_policy))
         choice = g[f"choice.on-level method/{c}"]
         return decide(Pick(choice) if isinstance(choice, str) else choice, {"by policy": by_policy, "parallelogram": by_area})
     return step
 
 
-def _parallelogram(t: pd.DataFrame, r: pd.DataFrame, years: Iterable[int]) -> dict[int, float]:
-    """Each policy length on its own, weighted by its premium."""
-    from ..onlevel import RateChange, parallelogram_onlevel_factor
-    changes = [RateChange(year_fraction(d.date()), float(x)) for d, x in zip(r.effective_date, r.change)]
+def _changes(g: Mapping[str, Any], c: str) -> pd.DataFrame:
+    """The coverage's rate changes, oldest first."""
+    r = g["rate_changes"]
+    if "coverage" in r and r.coverage.notna().any():
+        r = r[(r.coverage == c) | r.coverage.isna()]
+    # every change in force before the new rates start, including one after the valuation date
+    return r[r.effective_date < pd.Timestamp(g["settings.effective"])].sort_values("effective_date")
+
+
+def _on_level_totals(c: str):
+    """Yearly premium cannot be split by policy: the parallelogram method, or the carrier's own restated premium."""
+    def step(g: Mapping[str, Any]) -> Decided:
+        prem = g[f"premium/{c}"]
+        mix = g["settings.past_terms"] or {g["settings.term_months"]: 1.0}
+        if abs(sum(mix.values()) - 1) > 1e-6 or min(mix.values()) < 0:
+            raise ValueError("the shares of past policy lengths must add to 1")
+        options = {"parallelogram": _parallelogram(pd.Series(dict(mix), dtype=float), _changes(g, c), [int(y) for y in prem.index])}
+        if "on_level_premium" in prem:
+            options["carrier's own"] = {int(y): float(a / b) if b else 1.0 for y, a, b in zip(prem.index, prem.on_level_premium, prem.earned_premium)}
+        choice = g[f"choice.on-level method/{c}"]
+        if choice == "by policy":
+            raise ValueError("premium by policy needs policy transactions; yearly totals can use the parallelogram")
+        return decide(Pick(choice) if isinstance(choice, str) else choice, options)
+    return step
+
+
+def _term_mix(t: pd.DataFrame) -> pd.Series:
+    """Share of premium by policy length in months."""
     whole = t[t.transaction_type.isin(["new", "renewal"])]
     months = ((whole.expiration_date - whole.effective_date).dt.days / 30.4375).round().astype(int).clip(lower=1)
     share = whole.written_premium.groupby(months).sum()
-    share = share[share > 0.01 * share.sum()] / share[share > 0.01 * share.sum()].sum()
+    return share[share > 0.01 * share.sum()] / share[share > 0.01 * share.sum()].sum()
+
+
+def _parallelogram(share: pd.Series, r: pd.DataFrame, years: Iterable[int]) -> dict[int, float]:
+    """Each policy length on its own, weighted by its premium."""
+    from ..onlevel import RateChange, parallelogram_onlevel_factor
+    changes = [RateChange(year_fraction(d.date()), float(x)) for d, x in zip(r.effective_date, r.change)]
     out = {}
     for y in years:
         # weights are at historical rates, so average the inverse factors
@@ -274,23 +352,50 @@ def _parallelogram(t: pd.DataFrame, r: pd.DataFrame, years: Iterable[int]) -> di
 
 def _trend(c: str):
     def step(g: Mapping[str, Any]) -> TrendChoice:
-        q = trend_data(_for(g["policy_transactions"], c), g["claims"], g["claim_transactions"], g["settings.valuation"], coverage=c)
-        empty = np.flatnonzero(~((q.claims > 0) & (q.loss > 0)).to_numpy())
-        usable = q.iloc[empty[-1] + 1 if len(empty) else 0:]  # points must be evenly spaced, so start after the last empty window
-        f, s, p, fit = {}, {}, {}, {}
-        for n in (6, 8, 12, 16, 20):
-            if len(usable) >= n:
-                a, b = (exponential_fit(usable[k].tolist(), 4, n) for k in ("frequency", "severity"))
-                label = f"{n} points"
-                f[label], s[label], p[label] = a.annual_change, b.annual_change, exponential_fit(usable.pure_premium.tolist(), 4, n).annual_change
-                fit[label] = (a.r_squared, b.r_squared)
-        options = {"none": 0.0}
-        for k in f:
-            options[f"frequency and severity, {k}"] = (1 + f[k]) * (1 + s[k]) - 1
-            options[f"pure premium, {k}"] = p[k]
-        d = decide(g[f"choice.loss trend/{c}"], options)
-        return TrendChoice(float(d.value), d.label, f, s, p, fit, q)
+        return _fit_trend(trend_data(_for(g["policy_transactions"], c), g["claims"], g["claim_transactions"], g["settings.valuation"], coverage=c),
+                          g[f"choice.loss trend/{c}"])
     return step
+
+
+def _trend_totals(c: str, sources: Sources):
+    """From quarterly totals when there are some, otherwise from the triangles' diagonals, a point a year."""
+    def step(g: Mapping[str, Any]) -> TrendChoice:
+        choice, valuation = g[f"choice.loss trend/{c}"], g["settings.valuation"]
+        if sources.losses == "totals" and not sources.quarterly:
+            try:
+                q = totals.yearly_trend(g[f"losses/{c}"], g[f"premium/{c}"], valuation)
+            except ValueError:
+                if isinstance(choice, Pick) and choice.label != "none":
+                    raise
+                q = pd.DataFrame(columns=["claims", "loss", "frequency", "severity", "pure_premium"])  # an entered trend needs no series
+            return _fit_trend(q, choice, per_year=1)
+        premium = premium_by_period(_for(g["policy_transactions"], c), valuation, period="Q") if sources.premium == "detail" else (
+            totals.one_coverage(g["premium_summary"], c, "premium summary"))
+        if sources.losses == "totals":
+            quarters = totals.one_coverage(g["quarterly_losses"], c, "quarterly losses")
+        else:
+            quarters = totals.quarterly_losses(g["claims"][g["claims"].coverage == c], g["claim_transactions"], valuation, sorted(premium.period_start.unique()))
+        return _fit_trend(totals.quarterly_trend(quarters, premium, valuation), choice)
+    return step
+
+
+def _fit_trend(q: pd.DataFrame, choice: Any, per_year: int = 4) -> TrendChoice:
+    empty = np.flatnonzero(~((q.claims > 0) & (q.loss > 0)).to_numpy())
+    usable = q.iloc[empty[-1] + 1 if len(empty) else 0:]  # points must be evenly spaced, so start after the last empty window
+    f, s, p, fit = {}, {}, {}, {}
+    sizes = [(f"{n} points", n) for n in (6, 8, 12, 16, 20)] if per_year == 4 else [
+        *((f"last {n} years", n) for n in (3, 5) if n < len(usable)), ("all years", len(usable))]
+    for label, n in sizes:
+        if len(usable) >= max(n, 3):
+            a, b = (exponential_fit(usable[k].tolist(), per_year, n) for k in ("frequency", "severity"))
+            f[label], s[label], p[label] = a.annual_change, b.annual_change, exponential_fit(usable.pure_premium.tolist(), per_year, n).annual_change
+            fit[label] = (a.r_squared, b.r_squared)
+    options = {"none": 0.0}
+    for k in f:
+        options[f"frequency and severity, {k}"] = (1 + f[k]) * (1 + s[k]) - 1
+        options[f"pure premium, {k}"] = p[k]
+    d = decide(choice, options)
+    return TrendChoice(float(d.value), d.label, f, s, p, fit, q)
 
 
 def _ultimates(c: str):
@@ -330,20 +435,40 @@ def _ultimates(c: str):
     return step
 
 
-def _expenses(c: str):
+def _total_premium(g: Mapping[str, Any], sources: Sources) -> pd.DataFrame:
+    """Every coverage together, by calendar year."""
+    if sources.premium == "totals":
+        return totals.premium_years(g["premium_summary"], g["settings.valuation"])
+    return premium_by_period(g["policy_transactions"], g["settings.valuation"], by=()).assign(year=lambda d: d.period_start.dt.year).set_index("year")
+
+
+def _paid(g: Mapping[str, Any], sources: Sources, c: str | None, years: Sequence[int]) -> float:
+    """Loss and ALAE paid in the calendar years, by coverage or in all."""
+    if sources.losses == "totals":
+        s = g["loss_summary"]
+        grew = totals.calendar_paid(totals.losses(s if c is None else totals.one_coverage(s, c, "loss summary"), g["settings.valuation"], g["settings.loss_cap"]), g["settings.valuation"])
+        gone = [str(y) for y in years if y not in grew.index]
+        if gone:
+            raise ValueError(f"payments in {', '.join(gone)} cannot be read from the triangles, and ULAE is measured against them")
+        return float(grew[list(years)].sum())
+    t = g["claim_transactions"]
+    if c is not None:
+        cl = g["claims"]
+        t = t[t.claim_id.isin(cl.claim_id[cl.coverage == c])]
+    return float((t.paid_loss + t.paid_alae)[t.transaction_date.dt.year.isin(years)].sum())
+
+
+def _expenses(c: str, sources: Sources = DETAIL):
     def step(g: Mapping[str, Any]) -> Expenses:
-        e, rules, valuation = g["expenses"], g["settings.expense_rules"], g["settings.valuation"]
+        e, rules = g["expenses"], g["settings.expense_rules"]
         prem = g[f"premium/{c}"]
         by_cov = "coverage" in e and e.coverage.notna().any()
         e = _for(e, c) if by_cov else e
         years = sorted(set(e.calendar_year.astype(int)) & set(prem.index))[-3:]
         if not years:
             raise ValueError("no expense year matches a premium year")
-        if by_cov:
-            denominators = {"written": prem.written_premium, "earned": prem.earned_premium}
-        else:
-            total = premium_by_period(g["policy_transactions"], valuation, by=()).assign(year=lambda d: d.period_start.dt.year).set_index("year")
-            denominators = {"written": total.written_premium, "earned": total.earned_premium}
+        base = prem if by_cov else _total_premium(g, sources)
+        denominators = {k: base[f"{k}_premium"] for k in ("written", "earned") if f"{k}_premium" in base}
         table = e[e.calendar_year.isin(years)].groupby("category").amount.sum()
         ulae_name = g["settings.ulae_category"]
         parts, fixed, variable = {}, 0.0, 0.0
@@ -353,6 +478,8 @@ def _expenses(c: str):
             rule = (rules or {}).get(cat) if rules is not None else ExpenseRule()
             if rule is None:
                 raise ValueError(f"there is no rule for the expense category '{cat}'")
+            if rule.basis not in denominators:
+                raise ValueError(f"'{cat}' is measured against {rule.basis} premium, which the premium summary does not have")
             if not rule.include:
                 parts[cat] = (float(amount / denominators[rule.basis].loc[years].sum()), 0.0, 0.0)
                 continue
@@ -361,11 +488,7 @@ def _expenses(c: str):
             fixed, variable = fixed + ratio * rule.fixed, variable + ratio * (1 - rule.fixed)
         ulae = 0.0
         if ulae_name is not None and ulae_name in table:
-            t = g["claim_transactions"]
-            if by_cov:
-                cl = g["claims"]
-                t = t[t.claim_id.isin(cl.claim_id[cl.coverage == c])]
-            paid = float((t.paid_loss + t.paid_alae)[t.transaction_date.dt.year.isin(years)].sum())
+            paid = _paid(g, sources, c if by_cov else None, years)
             ulae = float(table[ulae_name]) / paid if paid > 0 else 0.0
         return Expenses(fixed, variable, parts, ulae)
     return step
@@ -460,8 +583,9 @@ def _proposed(coverages: Sequence[str]):
     return step
 
 
-def filing_steps(s: Settings, has_plan: bool) -> list[Step]:
-    data = ("policy_transactions", "claims", "claim_transactions")
+def filing_steps(s: Settings, has_plan: bool, sources: Sources = DETAIL) -> list[Step]:
+    data = sources.tables
+    detail = sources == DETAIL
     steps = [
         Step("data checks", _checks, (*data, "rate_changes", "expenses", "extra checks", "loading exceptions", "settings.valuation"), "Data checks"),
         Step("data accepted", _gate, ("data checks", "settings.accepted"), "Data checks"),
@@ -469,13 +593,17 @@ def filing_steps(s: Settings, has_plan: bool) -> list[Step]:
     for c in s.coverages:
         k = lambda *names: tuple(f"choice.{n}/{c}" for n in names)
         steps += [
-            Step(f"premium/{c}", _premium(c), ("data accepted", "policy_transactions", "settings.valuation"), f"Premium, {c}"),
-            Step(f"losses/{c}", _losses(c), ("data accepted", "claims", "claim_transactions", "settings.valuation", "settings.loss_cap"), f"Losses, {c}"),
+            Step(f"premium/{c}", _premium(c), ("data accepted", "policy_transactions", "settings.valuation"), f"Premium, {c}") if sources.premium == "detail"
+            else Step(f"premium/{c}", _premium_totals(c), ("data accepted", "premium_summary", "settings.valuation"), f"Premium, {c}"),
+            Step(f"losses/{c}", _losses(c), ("data accepted", "claims", "claim_transactions", "settings.valuation", "settings.loss_cap"), f"Losses, {c}") if sources.losses == "detail"
+            else Step(f"losses/{c}", _loss_totals(c), ("data accepted", "loss_summary", "settings.valuation", "settings.loss_cap"), f"Losses, {c}"),
             Step(f"development/{c}", _development(c), (f"losses/{c}", *k("development", "tail", "loss basis")), f"Loss development, {c}"),
-            Step(f"on-level/{c}", _on_level(c), ("policy_transactions", "rate_changes", "settings.valuation", "settings.effective", f"premium/{c}", *k("on-level method")), f"Premium at current rates, {c}"),
-            Step(f"trend/{c}", _trend(c), ("data accepted", *data, "settings.valuation", *k("loss trend")), f"Loss trend, {c}"),
+            Step(f"on-level/{c}", _on_level(c), ("policy_transactions", "rate_changes", "settings.valuation", "settings.effective", f"premium/{c}", *k("on-level method")), f"Premium at current rates, {c}") if sources.premium == "detail"
+            else Step(f"on-level/{c}", _on_level_totals(c), ("rate_changes", "settings.effective", "settings.past_terms", "settings.term_months", f"premium/{c}", *k("on-level method")), f"Premium at current rates, {c}"),
+            Step(f"trend/{c}", _trend(c), ("data accepted", *data, "settings.valuation", *k("loss trend")), f"Loss trend, {c}") if detail
+            else Step(f"trend/{c}", _trend_totals(c, sources), ("data accepted", *data, f"losses/{c}", f"premium/{c}", "settings.valuation", *k("loss trend")), f"Loss trend, {c}"),
             Step(f"ultimates/{c}", _ultimates(c), (f"losses/{c}", f"development/{c}", f"premium/{c}", f"on-level/{c}", f"trend/{c}", *k("ultimate method", "expected loss ratio")), f"Ultimate losses, {c}"),
-            Step(f"expenses/{c}", _expenses(c), ("expenses", *data, f"premium/{c}", "settings.expense_rules", "settings.ulae_category", "settings.valuation"), f"Expenses, {c}"),
+            Step(f"expenses/{c}", _expenses(c, sources), ("expenses", *data, f"premium/{c}", "settings.expense_rules", "settings.ulae_category", "settings.valuation", *(() if sources.losses == "detail" else ("settings.loss_cap",))), f"Expenses, {c}"),
             Step(f"loads/{c}", _loads(c), (f"losses/{c}", f"premium/{c}", f"on-level/{c}", "settings.years", *k("excess load", "catastrophe ratio")), f"Large loss and catastrophe loads, {c}"),
             Step(f"indication/{c}", _indication(c), (
                 f"premium/{c}", f"on-level/{c}", f"trend/{c}", f"ultimates/{c}", f"expenses/{c}", f"loads/{c}", "settings.years", "settings.term_months",
@@ -524,11 +652,9 @@ class FilingRun:
         self.settings, self.cache = settings, cache if cache is not None else Cache()
         self._clock = clock or (lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
         self.log = tuple(log) or (LogEntry(self._clock(), "run created"),)
-        gone = [t for t in ("policy_transactions", "claims", "claim_transactions", "rate_changes", "expenses") if t not in tables]
-        if gone:
-            raise ValueError(f"the run needs {', '.join(gone)}")
+        self.sources = Sources.of(tables)
         self.tables = dict(tables)
-        chosen = {c.name: c for c in standard_choices(settings)}
+        chosen = {c.name: c for c in standard_choices(settings, sources=self.sources)}
         for c in choices:
             if c.name not in chosen:
                 raise KeyError(f"there is no choice named '{c.name}'")
@@ -537,14 +663,14 @@ class FilingRun:
         self.current_plan, self.book, self.new_factors = current_plan, book, tuple(new_factors)
         self.extra_checks, self.replace_steps = tuple(extra_checks), tuple(replace_steps)
         has_plan = settings.plan_changes and current_plan is not None and book is not None
-        steps = {s.name: s for s in filing_steps(settings, has_plan)}
+        steps = {s.name: s for s in filing_steps(settings, has_plan, self.sources)}
         for s in self.replace_steps:
             steps[s.name] = s
         self.graph = Graph(list(steps.values()))
         given: dict[str, Any] = {f"settings.{k}": getattr(settings, k) for k in settings.__dataclass_fields__}
         given |= {f"choice.{k}": c.value for k, c in chosen.items()}
         given |= {k: t.frame if isinstance(t, Loaded) else t for k, t in tables.items()}
-        given["loading exceptions"] = tuple(e for t in tables.values() if isinstance(t, Loaded) for e in t.exceptions)
+        given["loading exceptions"] = tuple(e for t in tables.values() if isinstance(t, Loaded) for e in t.exceptions) + _mismatched(tables, settings, self.sources)
         given["extra checks"] = self.extra_checks
         if has_plan:
             given |= {"current plan": current_plan, "book": book, "new factors": self.new_factors}
@@ -598,15 +724,31 @@ class FilingRun:
 
     def with_settings(self, **changes: Any) -> "FilingRun":
         s = replace(self.settings, **changes)
-        keep = {c.name for c in standard_choices(s)}
+        keep = {c.name for c in standard_choices(s, sources=self.sources)}
         return self._with("settings: " + ", ".join(f"{k} to {_show(v)}" for k, v in changes.items()), settings=s,
                           choices=[c for c in self.choices.values() if c.name in keep])
 
     def with_tables(self, **tables: Any) -> "FilingRun":
-        return self._with("new data: " + ", ".join(tables), tables=self.tables | tables)
+        now = self.tables | tables
+        same = Sources.of(now) == self.sources  # another kind of data starts from its own defaults
+        return self._with("new data: " + ", ".join(tables), tables=now, choices=[c for c in self.choices.values() if same or c.reviewed])
 
     def with_new_factors(self, factors: Sequence[Any]) -> "FilingRun":
         return self._with("new factors: " + ", ".join(t.name for t in factors), new_factors=tuple(factors))
+
+
+def _mismatched(tables: Mapping[str, Any], s: Settings, sources: Sources) -> tuple[DataException, ...]:
+    """Premium and losses have to be measured the same way, as their files say they are."""
+    out = []
+    used = {k: tables[k].definitions for k in sources.tables if isinstance(tables[k], Loaded)}
+    p, l = (next((used[k] for k in names if k in used), None) for names in (("policy_transactions", "premium_summary"), ("claim_transactions", "loss_summary")))
+    if p is not None and l is not None and p.premium != l.losses:
+        out.append(DataException("premium and losses on one basis", "error", "loss_summary" if sources.losses == "totals" else "claim_transactions",
+                                 f"premium is {p.premium} but losses are {l.losses}"))
+    if sources.losses == "totals" and l is not None and l.large_loss_cap is not None and l.large_loss_cap != s.loss_cap:
+        out.append(DataException("large loss cap agrees", "error", "loss_summary",
+                                 f"the carrier capped losses at {l.large_loss_cap:,.0f}, but the run " + ("has no cap" if s.loss_cap is None else f"caps at {s.loss_cap:,.0f}")))
+    return tuple(out)
 
 
 def _show(v: Any) -> str:

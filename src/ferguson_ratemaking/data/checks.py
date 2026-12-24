@@ -396,6 +396,7 @@ def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
         Check("claims do not disappear", "shrinking", "loss_summary", settings={"column": "reported"}),
         Check("repeated summary row", "unique", "loss_summary", settings={"columns": ["origin_start", "evaluation_date", "coverage", "cat"]}),
         Check("repeated premium row", "unique", "premium_summary", settings={"columns": ["period_start", "coverage"]}),
+        Check("repeated quarter", "unique", "quarterly_losses", settings={"columns": ["period_start", "coverage"]}),
         Check("repeated rate change", "unique", "rate_changes", settings={"columns": ["effective_date", "coverage"]}),
     ]
     if as_of is not None:
