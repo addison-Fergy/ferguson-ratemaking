@@ -39,6 +39,7 @@ from ..reserving import benktander_ultimate, cape_cod, fit_tail
 from ..timeutil import year_fraction
 from ..trend import average_accident_date_future, average_written_date_future, exponential_fit, trend_factor
 from ..modeling.model import RatingModel
+from . import approvals as sign_off
 from .choices import Choice, Decided, Pick, Selected, decide
 from .factors import EXPERIENCE, FactorSelection, FactorStudy, factor_evidence, select_factors
 from .methods import California, ModeledCat, Permitted, PurePremium, Reinsurance, TargetReturn, TrendTest, california, check_inputs, pure_premium, trend_tests
@@ -318,7 +319,7 @@ def _on_level(c: str):
             year=lambda d: d.period_start.dt.year).set_index("year").earned_premium
         earned = g[f"premium/{c}"].earned_premium
         by_policy = {int(y): float(level[y] / earned[y]) if earned[y] else 1.0 for y in earned.index}
-        by_area = _parallelogram(_term_mix(t), r, list(by_policy))
+        by_area = _parallelogram(term_mix(t), r, list(by_policy))
         choice = g[f"choice.on-level method/{c}"]
         return decide(Pick(choice) if isinstance(choice, str) else choice, {"by policy": by_policy, "parallelogram": by_area})
     return step
@@ -350,7 +351,7 @@ def _on_level_totals(c: str):
     return step
 
 
-def _term_mix(t: pd.DataFrame) -> pd.Series:
+def term_mix(t: pd.DataFrame) -> pd.Series:
     """Share of premium by policy length in months."""
     whole = t[t.transaction_type.isin(["new", "renewal"])]
     months = ((whole.expiration_date - whole.effective_date).dt.days / 30.4375).round().astype(int).clip(lower=1)
@@ -742,6 +743,7 @@ class FilingRun:
         new_factors: Sequence[Any] = (),
         studies: Sequence[FactorStudy] = (),
         models: Mapping[str, RatingModel] | None = None,
+        approvals: Sequence[sign_off.Approval] = (),
         extra_checks: Sequence[Check] = (),
         replace_steps: Sequence[Step] = (),
         cache: Cache | None = None,
@@ -754,6 +756,7 @@ class FilingRun:
         self.sources = Sources.of(tables)
         check_inputs(settings.method, settings.coverages, settings.california, settings.modeled_cat, settings.reinsurance)
         self.tables = dict(tables)
+        self.approvals = tuple(approvals)
         self.studies, self.models = tuple(studies), dict(models or {})
         self.current_plan, self.new_plan = current_plan, new_plan
         _check_studies(self.studies, self.models, self.starting_plan if current_plan is not None else None, new_factors)
@@ -820,18 +823,37 @@ class FilingRun:
 
     @cached_property
     def id(self) -> str:
-        """Same data, settings, choices and engine: same id."""
+        """Same data, settings, choices, approvals and engine: same id."""
         self.complete()
-        return content_hash([engine_version(), {k: self._hashes[k] for k in sorted(self._given)}, {k: (c.source, c.rationale) for k, c in sorted(self.choices.items())}])[:16]
+        return content_hash([engine_version(), {k: self._hashes[k] for k in sorted(self._given)}, {k: (c.source, c.rationale) for k, c in sorted(self.choices.items())},
+                             *([self.approvals] if self.approvals else [])])[:16]
 
     def output_hashes(self) -> dict[str, str]:
         self.complete()
         return {s: self._hashes[s] for s in self.graph.steps}
 
+    # ---- approval ----
+    def review(self) -> tuple[sign_off.Review, ...]:
+        """Every judgment with who approved it, and whether that still stands."""
+        return sign_off.review(self)
+
+    @property
+    def not_approved(self) -> tuple[str, ...]:
+        return tuple(r.item for r in self.review() if not r.approved)
+
+    def approve(self, items: str | Sequence[str], by: str, note: str = "") -> "FilingRun":
+        """``by`` has looked at these judgments as they stand now, and the evidence behind them."""
+        names = [items] if isinstance(items, str) else list(items)
+        return self._with(f"approved by {by}: {', '.join(names)}" + (f" ({note})" if note else ""), approvals=sign_off.approve(self, names, by, self._clock(), note))
+
+    def withdraw_approval(self, items: str | Sequence[str], by: str, reason: str = "") -> "FilingRun":
+        names = {items} if isinstance(items, str) else set(items)
+        return self._with(f"approval withdrawn by {by}: {', '.join(sorted(names))}" + (f" ({reason})" if reason else ""), approvals=tuple(a for a in self.approvals if a.item not in names))
+
     # ---- changes ----
     def _with(self, note: str, **changes: Any) -> "FilingRun":
         now = dict(settings=self.settings, tables=self.tables, choices=list(self.choices.values()), current_plan=self.current_plan, book=self.book, new_plan=self.new_plan,
-                   new_factors=self.new_factors, studies=self.studies, models=self.models, extra_checks=self.extra_checks, replace_steps=self.replace_steps) | changes
+                   new_factors=self.new_factors, studies=self.studies, models=self.models, approvals=self.approvals, extra_checks=self.extra_checks, replace_steps=self.replace_steps) | changes
         return FilingRun(**now, cache=self.cache, clock=self._clock, log=(*self.log, LogEntry(self._clock(), note)))
 
     def choose(self, name: str, value: Any, source: str, rationale: str = "") -> "FilingRun":

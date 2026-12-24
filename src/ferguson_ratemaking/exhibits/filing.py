@@ -12,7 +12,7 @@ from typing import Any, Mapping, Sequence
 from ..plan.balance import Rebalance, rebalance
 from ..plan.rater import rate
 from ..run.choices import Pick, Selected
-from ..run.filing import FilingRun
+from ..run.filing import FilingRun, term_mix
 from .consistency import ConsistencyReport, Mismatch, check_consistency
 from .factors import FactorSupport, factor_support
 from .impact import Impact, SampleRisk, check_samples, dislocation_exhibit, driver_exhibit, policy_impact, sample_risks, sample_summary
@@ -213,6 +213,27 @@ def expense_exhibit(run: FilingRun, c: str) -> Exhibit:
                    total_facts={"fixed": f"fixed expense/{c}", "variable": f"variable expense/{c}"})
 
 
+def rate_history_exhibit(run: FilingRun) -> Exhibit:
+    t = run.tables["rate_changes"]
+    f = (t.frame if hasattr(t, "frame") else t).sort_values("effective_date")
+    rows = [{"date": d.date().isoformat(), "coverage": c if isinstance(c, str) else "all", "change": float(x)}
+            for d, c, x in zip(f.effective_date, f.coverage if "coverage" in f else [None] * len(f), f.change)]
+    return exhibit("Rate history", "Rate changes", [Column("date", "Effective", "text"), Column("coverage", "Coverage", "text"), Column("change", "Change", "percent", 1)], rows)
+
+
+def policy_terms_exhibit(run: FilingRun) -> Exhibit | None:
+    """Policy lengths and their share of premium. None when only totals are given and nobody has said."""
+    if run.sources.premium == "detail":
+        t = run.tables["policy_transactions"]
+        mix, how = term_mix(t.frame if hasattr(t, "frame") else t).to_dict(), "from new and renewal transactions; terms under 1% are left out"
+    elif run.settings.past_terms:
+        mix, how = dict(run.settings.past_terms), "as the carrier gave it"
+    else:
+        return None
+    return exhibit("Policy terms", "Policy length", [Column("months", "Months"), Column("share", "Share of premium", "percent", 1, adds=True)],
+                   [{"months": int(m), "share": float(v)} for m, v in sorted(mix.items())], total=True, footnotes=[how])
+
+
 def judgment_exhibit(run: FilingRun) -> Exhibit:
     """Every judgment, who made it and why. Unreviewed ones say so."""
     return exhibit("Judgments", "Judgments behind the filing", [Column("name", "Judgment", "text"), Column("value", "Value", "text"), Column("source", "Chosen by", "text"),
@@ -278,6 +299,7 @@ class Package:
     facts: Mapping[str, Any]
     proposed_plan: Any
     built: Mapping[str, Exhibit]  # every document as the run made it, to catch later edits
+    final: bool = False  # set only by ``final.final_package``; anything else is a draft
 
     def exhibit(self, id: str) -> Exhibit:
         return next(e for e in self.documents if e.id == id)
@@ -287,8 +309,8 @@ class Package:
         return (*self.exhibits, *(s.worksheet for s in self.samples), *((p.page for p in self.manual.pages) if self.manual else ()))
 
     def with_exhibit(self, e: Exhibit) -> "Package":
-        """Replace a document by an edited one."""
-        out = replace(self, exhibits=tuple(e if x.id == e.id else x for x in self.exhibits),
+        """Replace a document by an edited one. What comes back is a draft again."""
+        out = replace(self, final=False, exhibits=tuple(e if x.id == e.id else x for x in self.exhibits),
                       samples=tuple(replace(s, worksheet=e) if s.worksheet.id == e.id else s for s in self.samples))
         if self.manual is not None:
             out = replace(out, manual=replace(self.manual, pages=tuple(replace(p, page=e) if p.page.id == e.id else p for p in self.manual.pages)))
@@ -321,7 +343,10 @@ def package(run: FilingRun, *, samples: int = 10, describe: Sequence[str] = (), 
     """Everything a filing shows, from one run."""
     run.complete()
     known = facts(run)
-    out = [summary_exhibit(run)]
+    out = [summary_exhibit(run), rate_history_exhibit(run)]
+    terms = policy_terms_exhibit(run)
+    if terms is not None:
+        out.append(terms)
     for c in run.settings.coverages:
         out += [indication_exhibit(run, c), change_exhibit(run, c), *development_exhibit(run, c), ultimate_exhibit(run, c), trend_exhibit(run, c), trend_test_exhibit(run, c), expense_exhibit(run, c)]
     for s in run.studies:
