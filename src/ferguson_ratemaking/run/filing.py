@@ -573,14 +573,14 @@ def _overall(coverages: Sequence[str]):
 
 def _factor_evidence(study: FactorStudy):
     def step(g: Mapping[str, Any]) -> Any:
-        return factor_evidence(study, g["current plan"].table(study.table), {m: g[f"model/{m}"] for m in study.models},
+        return factor_evidence(study, g["new plan"].table(study.table), {m: g[f"model/{m}"] for m in study.models},
                                None if study.model else g[EXPERIENCE], float(g["choice.full credibility claims"]))
     return step
 
 
 def _factors(name: str):
     def step(g: Mapping[str, Any]) -> FactorSelection:
-        return select_factors(g["current plan"].table(name), g[f"factor evidence/{name}"], g[f"choice.factors/{name}"])
+        return select_factors(g["new plan"].table(name), g[f"factor evidence/{name}"], g[f"choice.factors/{name}"])
     return step
 
 
@@ -588,15 +588,15 @@ def factor_steps(studies: Sequence[FactorStudy]) -> list[Step]:
     out = []
     for s in studies:
         needs = tuple(f"model/{m}" for m in dict.fromkeys(s.models)) or (EXPERIENCE,)
-        out += [Step(f"factor evidence/{s.table}", _factor_evidence(s), ("current plan", f"study/{s.table}", *needs, "choice.full credibility claims"), f"Indicated factors, {s.table}"),
-                Step(f"factors/{s.table}", _factors(s.table), ("current plan", f"factor evidence/{s.table}", f"choice.factors/{s.table}"), f"Selected factors, {s.table}")]
+        out += [Step(f"factor evidence/{s.table}", _factor_evidence(s), ("new plan", f"study/{s.table}", *needs, "choice.full credibility claims"), f"Indicated factors, {s.table}"),
+                Step(f"factors/{s.table}", _factors(s.table), ("new plan", f"factor evidence/{s.table}", f"choice.factors/{s.table}"), f"Selected factors, {s.table}")]
     return out
 
 
 def _proposed(coverages: Sequence[str], studied: Sequence[str] = ()):
     def step(g: Mapping[str, Any]) -> tuple[Plan, Impact]:
         current: Plan = g["current plan"]
-        new = current
+        new = g["new plan"]
         for t in (*g["new factors"], *(g[f"factors/{n}"].table for n in studied)):
             new = new.with_table(t)
         out = rebalance(current, new, g["book"], {c: g[f"filed rate/{c}"] for c in coverages if c in current.coverages})
@@ -641,7 +641,7 @@ def filing_steps(s: Settings, has_plan: bool, sources: Sources = DETAIL, studies
     steps += factor_steps(studies)
     if has_plan:
         studied = [x.table for x in studies]
-        steps.append(Step("proposed plan", _proposed(s.coverages, studied), ("current plan", "new factors", *(f"factors/{t}" for t in studied), "book", *(f"filed rate/{c}" for c in s.coverages)), "Proposed rating plan"))
+        steps.append(Step("proposed plan", _proposed(s.coverages, studied), ("current plan", "new plan", "new factors", *(f"factors/{t}" for t in studied), "book", *(f"filed rate/{c}" for c in s.coverages)), "Proposed rating plan"))
     return steps
 
 
@@ -668,6 +668,7 @@ class FilingRun:
         *,
         current_plan: Plan | None = None,
         book: Book | None = None,
+        new_plan: Plan | None = None,
         new_factors: Sequence[Any] = (),
         studies: Sequence[FactorStudy] = (),
         models: Mapping[str, RatingModel] | None = None,
@@ -683,15 +684,20 @@ class FilingRun:
         self.sources = Sources.of(tables)
         self.tables = dict(tables)
         self.studies, self.models = tuple(studies), dict(models or {})
-        _check_studies(self.studies, self.models, current_plan, new_factors)
+        self.current_plan, self.new_plan = current_plan, new_plan
+        _check_studies(self.studies, self.models, self.starting_plan if current_plan is not None else None, new_factors)
         chosen = {c.name: c for c in (*standard_choices(settings, sources=self.sources), *(Choice(f"factors/{s.table}", s.default) for s in self.studies))}
         for c in choices:
             if c.name not in chosen:
                 raise KeyError(f"there is no choice named '{c.name}'")
             chosen[c.name] = c
         self.choices: dict[str, Choice] = chosen
-        self.current_plan, self.book, self.new_factors = current_plan, book, tuple(new_factors)
+        self.book, self.new_factors = book, tuple(new_factors)
         self.extra_checks, self.replace_steps = tuple(extra_checks), tuple(replace_steps)
+        if new_plan is not None:
+            odd = set(new_plan.coverages) ^ set(current_plan.coverages if current_plan is not None else ())
+            if odd:
+                raise ValueError(f"the new and current plans must price the same coverages to measure a change; {', '.join(sorted(odd))} is in only one")
         has_plan = settings.plan_changes and current_plan is not None and book is not None
         steps = {s.name: s for s in filing_steps(settings, has_plan, self.sources, self.studies)}
         for s in self.replace_steps:
@@ -703,9 +709,9 @@ class FilingRun:
         given["loading exceptions"] = tuple(e for t in tables.values() if isinstance(t, Loaded) for e in t.exceptions) + _mismatched(tables, settings, self.sources)
         given["extra checks"] = self.extra_checks
         if has_plan:
-            given |= {"current plan": current_plan, "book": book, "new factors": self.new_factors}
+            given |= {"current plan": current_plan, "new plan": self.starting_plan, "book": book, "new factors": self.new_factors}
         if self.studies:
-            given |= {"current plan": current_plan} | {f"study/{s.table}": s for s in self.studies} | {f"model/{k}": m for k, m in self.models.items()}
+            given |= {"new plan": self.starting_plan} | {f"study/{s.table}": s for s in self.studies} | {f"model/{k}": m for k, m in self.models.items()}
         self._given = given
         self._values: dict[str, Any] = {}
         self._hashes: dict[str, str] = {}
@@ -743,7 +749,7 @@ class FilingRun:
 
     # ---- changes ----
     def _with(self, note: str, **changes: Any) -> "FilingRun":
-        now = dict(settings=self.settings, tables=self.tables, choices=list(self.choices.values()), current_plan=self.current_plan, book=self.book,
+        now = dict(settings=self.settings, tables=self.tables, choices=list(self.choices.values()), current_plan=self.current_plan, book=self.book, new_plan=self.new_plan,
                    new_factors=self.new_factors, studies=self.studies, models=self.models, extra_checks=self.extra_checks, replace_steps=self.replace_steps) | changes
         return FilingRun(**now, cache=self.cache, clock=self._clock, log=(*self.log, LogEntry(self._clock(), note)))
 
@@ -788,9 +794,18 @@ class FilingRun:
         note = f"{table}, {' / '.join(map(str, cells))}: {before[cells]} to {value} by {source}" + (f" ({reason})" if reason else "")
         return self._with(note, choices=[*(c for c in self.choices.values() if c.name != name), Choice(name, new, source, now.rationale)])
 
+    def with_new_plan(self, plan: Plan | None) -> "FilingRun":
+        """File another structure: variables added, dropped or rated differently. Base rates still solve to the filed change."""
+        return self._with("new plan: " + ("the current one" if plan is None else plan.name), new_plan=plan)
+
+    @property
+    def starting_plan(self) -> Plan | None:
+        """What the proposed plan starts from: the new structure when there is one."""
+        return self.new_plan if self.new_plan is not None else self.current_plan
+
     @property
     def changed_tables(self) -> tuple[Any, ...]:
-        """Every factor table that differs from the current plan's, however it was chosen."""
+        """Every factor table set on the starting plan, however it was chosen."""
         return (*self.new_factors, *(self[f"factors/{s.table}"].table for s in self.studies))
 
 
