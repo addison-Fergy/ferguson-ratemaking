@@ -35,11 +35,11 @@ class Triangle:
         return self.ages[len(vals) - 1], vals[-1]
 
     def link_ratios(self) -> dict[int, list[float | None]]:
-        """Age-to-age factors per origin; None where the next age is not yet observed."""
+        """Age-to-age factors per origin; None where the next age is not yet observed or nothing was there to grow from."""
         out: dict[int, list[float | None]] = {}
         for o in self.origins:
             v = self.rows[o]
-            out[o] = [v[j + 1] / v[j] if j + 1 < len(v) else None for j in range(len(self.ages) - 1)]
+            out[o] = [v[j + 1] / v[j] if j + 1 < len(v) and v[j] else None for j in range(len(self.ages) - 1)]
         return out
 
     def column(self, j: int) -> list[tuple[int, float, float]]:
@@ -55,8 +55,9 @@ def _factors(
     tri: Triangle, j: int, latest_n: int | None, decimals: int | None = None
 ) -> list[tuple[float, float, float]]:
     """(earlier, later, link ratio) for column j. ``decimals`` rounds each link
-    ratio first, as exhibits that average the displayed ratios do (W&M 6.12)."""
-    col = tri.column(j)
+    ratio first, as exhibits that average the displayed ratios do (W&M 6.12).
+    An origin with nothing at the earlier age has no ratio and is left out."""
+    col = [(o, a, b) for o, a, b in tri.column(j) if a]
     if latest_n is not None:
         col = col[-latest_n:]
     return [(a, b, maybe_round(b / a, decimals)) for _, a, b in col]
@@ -69,12 +70,18 @@ def simple_average(tri: Triangle, j: int, latest_n: int | None = None, decimals:
 
 def volume_weighted_average(tri: Triangle, j: int, latest_n: int | None = None) -> float:
     """Sum of losses at the later age / sum at the earlier age, same origins."""
-    f = _factors(tri, j, latest_n)
-    return sum(b for _, b, _ in f) / sum(a for a, _, _ in f)
+    col = tri.column(j) if latest_n is None else tri.column(j)[-latest_n:]
+    return sum(b for _, _, b in col) / sum(a for _, a, _ in col)
 
 
 def geometric_average(tri: Triangle, j: int, latest_n: int | None = None, decimals: int | None = None) -> float:
     f = [r for _, _, r in _factors(tri, j, latest_n, decimals)]
+    if min(f, default=1.0) < 0:
+        raise ValueError(
+            f"losses change sign after {tri.ages[j]} months; a triangle must hold running totals, not each period's change"
+        )
+    if 0 in f:
+        return 0.0
     return math.exp(sum(math.log(x) for x in f) / len(f))
 
 

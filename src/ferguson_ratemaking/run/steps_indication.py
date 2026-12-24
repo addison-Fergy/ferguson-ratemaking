@@ -122,6 +122,8 @@ def _loads(c: str):
         prem, level = g[f"premium/{c}"].earned_premium, g[f"on-level/{c}"].value
         on = pd.Series({y: float(p) * level.get(y, 1.0) for y, p in prem.items()})
         n = g["settings.years"]
+        # a year with premium and no claims counts as one of the years
+        below = below.reindex(below.index.union(prem.index[prem > 0]), fill_value=0.0)
 
         def options(top: pd.Series, bottom: pd.Series) -> dict[str, float]:
             out = {"none": 0.0}

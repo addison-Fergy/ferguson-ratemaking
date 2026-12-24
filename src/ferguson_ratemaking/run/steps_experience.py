@@ -104,7 +104,7 @@ def _losses(c: str):
 
 
 def development_averages(tri: Triangle) -> dict[str, tuple[float, ...]]:
-    """The usual averages. A short column uses the years it has."""
+    """The usual averages. A short column uses the years it has, and a year with nothing to grow from has no factor."""
     n = len(tri.ages) - 1
     out = {}
     for label, f, last in (
@@ -118,12 +118,8 @@ def development_averages(tri: Triangle) -> dict[str, tuple[float, ...]]:
     ):
         row = []
         for j in range(n):
-            pairs = [a for _, a, _ in tri.column(j)]
-            if (
-                not pairs
-                or (f is volume_weighted_average and sum(pairs[-(last or len(pairs)) :]) == 0)
-                or (f is not volume_weighted_average and 0 in pairs)
-            ):
+            pairs = [a for _, a, _ in tri.column(j) if a or f is volume_weighted_average]
+            if not pairs or (f is volume_weighted_average and sum(pairs[-(last or len(pairs)) :]) == 0):
                 row.append(1.0)  # nothing to measure at this age
             elif f is average_excluding_high_low and len(pairs) < 3:
                 row.append(simple_average(tri, j))
@@ -141,11 +137,19 @@ def _tail(choice: Any, ages: Sequence[int], selected: Sequence[float]) -> float:
 def _development(c: str):
     def step(g: Mapping[str, Any]) -> Development:
         basis = g[f"choice.loss basis/{c}"]
-        tri = triangle(g[f"losses/{c}"], LOSS_BASES[basis])
+        earned = g[f"premium/{c}"].earned_premium
+        # a year that earned premium and had no claims is experience too: it stays, at zero
+        tri = triangle(g[f"losses/{c}"], LOSS_BASES[basis], years=[int(y) for y in earned.index[earned > 0]])
         averages = development_averages(tri)
         d = decide(g[f"choice.development/{c}"], averages)
         if len(d.value) != len(tri.ages) - 1:
             raise ValueError(f"{len(d.value)} development factors for {len(tri.ages) - 1} ages")
+        for age, f in zip(tri.ages, d.value):
+            if f <= 0:
+                raise ValueError(
+                    f"the factor after {age} months is {f:.3f}, so losses fall to nothing or below; "
+                    "check that the triangle holds running totals, not each period's change"
+                )
         tail = _tail(g[f"choice.tail/{c}"], tri.ages, d.value)
         return Development(basis, tri, averages, tuple(d.value), d.label, tail, tuple(age_to_ultimate(d.value, tail)))
 
@@ -329,7 +333,7 @@ def _ultimates(c: str):
         if method not in ULTIMATE_METHODS:
             raise ValueError(f"unknown ultimate method '{method}'")
         prem, level, trend = g[f"premium/{c}"], g[f"on-level/{c}"].value, g[f"trend/{c}"].annual
-        counts = triangle(g[f"losses/{c}"], "reported")
+        counts = triangle(g[f"losses/{c}"], "reported", years=dev.triangle.origins)
         rows = []
         for y in dev.triangle.origins:
             age, reported = dev.triangle.latest(y)
