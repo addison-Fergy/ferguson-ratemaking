@@ -37,7 +37,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..rating_plan import Base, Constant, Lookup, Multiply, RatingPlan
+from ..textbook.rating_plan import Base, Constant, Lookup, Multiply, RatingPlan
 from .book import Book, draw_book
 from .config import CarrierConfig, LineTemplate, load_carrier
 

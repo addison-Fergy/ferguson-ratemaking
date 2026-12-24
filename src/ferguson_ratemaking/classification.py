@@ -13,7 +13,7 @@ import math
 from dataclasses import dataclass
 from typing import Sequence
 
-from .audit import Selection, value_of
+from .audit import Selection
 from .credibility import square_root_credibility
 from .implementation import weighted_average
 from .rounding import maybe_round

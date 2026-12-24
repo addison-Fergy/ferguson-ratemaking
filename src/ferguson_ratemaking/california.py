@@ -13,7 +13,6 @@ are updated periodically.
 """
 from __future__ import annotations
 
-import math
 from datetime import date
 from dataclasses import dataclass
 from typing import Sequence

@@ -1,15 +1,15 @@
 [project]
 name = "ferguson-ratemaking"
 version = "0.1.0"
-description = "Deterministic P&C ratemaking calculations (overall indication), following CAS Basic Ratemaking (Werner & Modlin, 5th ed.)"
+description = "Deterministic P&C rate filing engine: carrier data, indications, rating plans, rating models and filing exhibits"
 requires-python = ">=3.11"
-dependencies = []
+# the filing run, whole-book pricing and carrier data all read tables with these
+dependencies = ["numpy", "pandas", "scipy"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "hypothesis>=6"]
-# pricing whole books at once and solving base rates (ferguson_ratemaking.plan.book, .balance)
+dev = ["pytest>=8", "hypothesis>=6", "ruff"]
+# kept so older install commands work; the basic install covers both, except reading Excel files
 fast = ["numpy"]
-# carrier data: loading, checks, aggregation (ferguson_ratemaking.data)
 data = ["numpy", "pandas", "scipy", "openpyxl"]
 # fitting and importing rating models (ferguson_ratemaking.modeling)
 glm = ["numpy", "scipy", "pandas", "glum", "openpyxl"]
@@ -32,3 +32,14 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+# errors and leftovers only: code style is not enforced yet
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/__init__.py" = ["F401"]  # these gather names for import
+"tests/**" = ["F401", "F841"]

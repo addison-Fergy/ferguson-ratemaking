@@ -6,7 +6,7 @@
 ``validate``  holdout, lift, double lift against current rates, A vs E, stability
 ``importer``  R, SAS, statsmodels and plain coefficient tables, and the match check
 
-Optional: ``pip install ferguson-ratemaking[glm]``. The rest of the package does
-not import this one. ``ferguson_ratemaking.glm`` still converts single
-coefficients and needs nothing extra.
+Fitting is optional: ``pip install ferguson-ratemaking[glm]``. Using a model that
+is already fitted needs nothing extra. ``ferguson_ratemaking.textbook.glm``
+converts single coefficients, for textbook examples.
 """

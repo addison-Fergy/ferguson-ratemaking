@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Mapping
 
-from .. import rating_plan as v1
+from ..textbook import rating_plan as v1
 from .expressions import Agg, Attr, Const, Expr, Look, Ref, greatest, least, round_to
 from .model import Calculation, Entity, Plan, Rounding, Step
 from .tables import Key, Table

@@ -43,7 +43,6 @@ import json
 import shutil
 import sys
 from dataclasses import dataclass, field
-from datetime import date
 from pathlib import Path
 
 import numpy as np
