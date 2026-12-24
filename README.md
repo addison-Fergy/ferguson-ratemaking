@@ -17,6 +17,10 @@ credentialed pricing actuary before a customer relies on it.
 | `trend` | exponential / linear fits, trend factors, trend periods, two-step premium and loss trend | ch. 5-6 |
 | `development` | triangles, link ratios, simple / volume-weighted / geometric / ex-hi-lo averages, CDFs, chain ladder, BF | ch. 6 |
 | `losses` | excess (large) loss factor, ULAE ratio, non-modeled cat provision | ch. 6 |
+| `reserving` | Cape Cod (standard and generalized), Benktander, fitted tails (exponential decay, inverse power, paid to incurred), Clark growth curves with process and parameter error, Berquist-Sherman case adequacy and settlement rate, Mack standard errors, bootstrap reserve distribution | beyond ch. 6 |
+| `trend_tests` | trend standard errors, p-values, intervals, Durbin-Watson, seasonality, one-time level shifts, outliers; trend on limited and excess losses; blended outside indices | beyond ch. 6 |
+| `catastrophe` | excess wind load from 20+ years, modeled average annual loss by territory with demand surge and LAE, net cost of reinsurance from an event table | beyond ch. 6 |
+| `profit` | underwriting profit for a target return on surplus after investment income and tax, policyholder funds, the return a given provision earns | beyond ch. 7 |
 | `expenses` | premium-based and exposure-based expense projection, permissible loss ratio | ch. 7 |
 | `indication` | loss ratio method (full exhibit), pure premium method | ch. 8 |
 | `credibility` | classical standard, square-root rule, Buhlmann, empirical Bühlmann-Straub (EPV/VHM estimated from several years), trended present rates complement | ch. 12 |
@@ -66,6 +70,9 @@ and checks the printed outputs:
 | Appendix D | Workers comp (loss cost filing) | Exact, industry +10.8%, company +7.5% |
 | Appendix E | Rating factor relativities | Within 0.1% (one class +1.2% vs printed +1.1%) |
 | Mack (1993) RAA triangle | General liability reserving | Exact, total IBNR 52,135 |
+| Mack (1993) and England & Verrall (1999), Taylor-Ashe triangle | Reserve error | Exact: standard error of every year and 2,447,095 in total; dispersion 52,601; bootstrap within simulation error of 2.95M |
+| Clark (CAS Forum, Fall 2003) | Growth curve reserving, LDF and Cape Cod methods | Parameters to 6 digits, reserves within $25, error by year and covariance matrix exact. The paper prints one cell of the triangle as 2,182,708 where Mack has 2,218,270; its answers follow from the printed figure |
+| Friedland, Estimating Unpaid Claims (CAS) ch. 9, 10, 13 | Benktander, Cape Cod, both Berquist-Sherman adjustments | Cape Cod exact ($570,800,677K); adjusted triangles exact to displayed rounding |
 | Real filing: Assurant Choice Homeowners, CA (SERFF ASPX-132197145) | Homeowners, CA prior approval | Trend, development, cat, credibility exact; on-level within 0.0002; CA max/min permitted premium within 0.03% |
 | Ch. 2 rating manuals | Homeowners, med mal, workers comp | Exact: $501, $282, $5,782 through the rater |
 | Ch. 9 (Tables 9.9-9.14) | Territory relativities | Exact: pure premium, loss ratio, adjusted pure premium |
