@@ -144,7 +144,7 @@ def filing_steps(
             Step(
                 f"development/{c}",
                 _development(c),
-                (f"losses/{c}", *k("development", "tail", "loss basis")),
+                (f"losses/{c}", f"premium/{c}", *k("development", "tail", "loss basis")),
                 f"Loss development, {c}",
             ),
             Step(

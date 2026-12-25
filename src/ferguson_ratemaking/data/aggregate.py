@@ -248,12 +248,15 @@ def loss_summary(
     return f[[*keys, "evaluation_date", "age", *money, *COUNTS]].sort_values([*keys, "age"]).reset_index(drop=True)
 
 
-def triangle(summary: pd.DataFrame, measure: str | Sequence[str], *, cat: bool | None = False, **where: Any) -> Triangle:
+def triangle(summary: pd.DataFrame, measure: str | Sequence[str], *, cat: bool | None = False, years: Sequence[int] = (),
+             **where: Any) -> Triangle:
     """One development triangle from ``loss_summary``.
 
     ``measure`` may be several columns to add, such as ``("incurred_loss", "incurred_alae")``.
     ``cat=False`` leaves catastrophes out, None puts them in. ``where`` picks rows:
-    ``coverage="BI"``. Origins with nothing reported at an age are 0 there.
+    ``coverage="BI"``. Origins with nothing reported at an age are 0 there. ``years`` are accident
+    years that must have a row even with no claims at all, such as every year with premium; only
+    the caller can know of them, because a claim file does not mention a year without claims.
     """
     s = summary if cat is None or "cat" not in summary else summary[summary["cat"].fillna(False).astype(bool) == cat]
     for k, v in where.items():
@@ -271,6 +274,10 @@ def triangle(summary: pd.DataFrame, measure: str | Sequence[str], *, cat: bool |
     ages = list(range(ages[0], ages[-1] + 1, int(step)))
     after = evals + pd.Timedelta(days=1)
     starts = pd.DatetimeIndex(sorted(v.index))
+    if years and _annual(starts):
+        starts = starts.union(pd.DatetimeIndex([pd.Timestamp(int(y), starts[0].month, 1) for y in years]))
+        youngest = (after.year - starts[-1].year) * 12 + after.month - starts[-1].month
+        ages = [*range(youngest, ages[0], int(step)), *ages]
     if len(starts) > 1:  # an origin with no claims at all is still a row
         width = min(((b.year - a.year) * 12 + b.month - a.month) for a, b in zip(starts, starts[1:]))
         starts = pd.date_range(starts[0], starts[-1], freq=pd.DateOffset(months=int(width)))

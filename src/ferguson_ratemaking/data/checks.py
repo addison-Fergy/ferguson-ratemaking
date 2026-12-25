@@ -320,6 +320,47 @@ def shrinking(df: pd.DataFrame, tables: Tables, *, column: str = "reported", tol
                tuple(f"{getattr(r, 'coverage', '')} {r.origin_start.year}".strip() for r in g.head(5).itertuples()))
 
 
+@_kind
+def empty_years(df: pd.DataFrame, tables: Tables, *, as_of: str, chance: bool, expected: float = 10.0, **_: Any):
+    """A year with premium and no claims: a quiet year, or a year the extract left out.
+
+    The other years' claims say how many to expect. ``chance`` picks the years
+    where none could happen (fewer than ``expected``); otherwise the years where it could not.
+    """
+    cut = pd.Timestamp(as_of)
+    p, totals = tables.get("policy_transactions"), tables.get("premium_summary")
+    size: dict[Any, pd.Series] = {}  # coverage -> how much business each year had
+    if p is not None:
+        p = p[p.effective_date <= cut]
+        for c, g in p.groupby("coverage"):
+            n = g.groupby(g.effective_date.dt.year).size()
+            size[c] = n.reindex(n.index.union(g.expiration_date.clip(upper=cut).dt.year.dropna().unique()), fill_value=0)
+    elif totals is not None:
+        t = totals if "coverage" in totals else totals.assign(coverage="")
+        t = t[(t.earned_premium > 0) & (t.period_start <= cut)]
+        size = {c: g.groupby(g.period_start.dt.year).earned_premium.sum() for c, g in t.groupby("coverage")}
+    d = df if "coverage" in df else df.assign(coverage="")
+    if "loss_date" in d:
+        claims = d.groupby(["coverage", d.loss_date.dt.year]).size()
+    else:
+        if d.evaluation_date.max() < cut:
+            return  # the whole table is out of date, and the losses step says so
+        d = d[d.evaluation_date == d.evaluation_date.max()]
+        n = d.reported if "reported" in d else pd.Series(0.0, index=d.index)  # no counts: nothing to expect
+        claims = n.groupby([d.coverage, d.origin_start.dt.year]).sum()
+    for c, n in size.items():
+        if c not in claims.index.get_level_values(0):
+            continue  # a coverage with no losses at all cannot be run
+        have = claims[c].reindex(n.index)
+        rate = have.sum() / max(n[have.notna()].sum(), 1e-9)
+        gone = [y for y in n.index[have.isna()] if (n[y] * rate < expected) == chance]
+        if gone:
+            years, usual = ", ".join(map(str, gone)), sum(n[y] * rate for y in gone)
+            end = ("the year counts as zero losses, so confirm that nothing is missing" if chance
+                   else f"about {usual:,.0f} would be usual, so claims are missing, purged or under another coverage name")
+            yield f"no {f'{c} ' if c else ''}claims in {years}, though premium was earned; {end}", None, None, tuple(f"{c} {y}".strip() for y in gone)
+
+
 # ---- running them ----------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -422,6 +463,8 @@ def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
     if as_of is not None:
         last = str(pd.Timestamp(as_of).date())
         out += [
+            *(Check(name, "empty_years", table, severity, {"as_of": last, "chance": chance}) for table in (C, "loss_summary")
+              for name, severity, chance in (("a year of claims is missing", "error", False), ("a year without claims", "warning", True))),
             Check("closed claims hold no reserve", "closed_with_reserve", C, "warning", {"as_of": last}),
             Check("nothing after the valuation date (claims)", "date_within", C, "warning", {"column": "report_date", "last": last}),
             Check("nothing after the valuation date (payments)", "date_within", T, "warning", {"column": "transaction_date", "last": last}),
