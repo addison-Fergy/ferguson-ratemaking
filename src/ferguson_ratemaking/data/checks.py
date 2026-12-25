@@ -276,8 +276,12 @@ def gap_in_time(df: pd.DataFrame, tables: Tables, *, date: str, by: Sequence[str
 
 @_kind
 def jump(df: pd.DataFrame, tables: Tables, *, top: str, bottom: str, period: str, by: Sequence[str] = (), limit: float = 0.15,
-         changes: str | None = "rate_changes", **_: Any):
-    """A ratio (premium per exposure, say) that moves more than rate changes explain."""
+         changes: str | None = "rate_changes", yearly: bool = False, **_: Any):
+    """A ratio (premium per exposure, say) that moves more than rate changes explain.
+
+    ``yearly`` adds single records up by calendar year first."""
+    if yearly:
+        df = df.assign(**{period: pd.to_datetime(df[period].dt.year.astype("Int64").astype("string") + "-01-01")})
     groups = [c for c in by if c in df]
     rates = tables.get(changes) if changes else None
     for key, g in (df.groupby(groups) if groups else [((), df)]):
@@ -361,6 +365,169 @@ def empty_years(df: pd.DataFrame, tables: Tables, *, as_of: str, chance: bool, e
             yield f"no {f'{c} ' if c else ''}claims in {years}, though premium was earned; {end}", None, None, tuple(f"{c} {y}".strip() for y in gone)
 
 
+def _written(tables: Tables) -> pd.Series | None:
+    """Premium by calendar year, from whichever premium table is here."""
+    p, totals = tables.get("policy_transactions"), tables.get("premium_summary")
+    if p is not None:
+        return p.written_premium.groupby(p.booked_date.dt.year).sum()
+    if totals is not None:
+        has = "written_premium" in totals and totals.written_premium.notna().all()
+        return totals["written_premium" if has else "earned_premium"].groupby(totals.period_start.dt.year).sum()
+    return None
+
+
+def _against_premium(amounts: pd.Series, tables: Tables, what: str, low: float, high: float, swing: float | None):
+    """Yearly amounts over premium: at an impossible level, or in one year far from the other years."""
+    premium = _written(tables)
+    if premium is None:
+        return
+    both = pd.concat([amounts.rename("a"), premium.rename("p")], axis=1).dropna()
+    both = both[both.p > 0]
+    if both.empty or not both.a.sum():
+        return
+    level = both.a.sum() / both.p.sum()
+    if swing is None:
+        if not low <= level <= high:
+            yield (f"{what} are {level:,.2%} of premium over all years; one of the two is probably in other units, such as thousands or cents",
+                   None, None, None)
+        return
+    ratio = both.a / both.p
+    for y in ratio.index if len(ratio) > 2 else ():
+        usual = ratio.drop(y).median()
+        if usual > 0 and not 1 / swing <= ratio[y] / usual <= swing:
+            yield (f"{what} are {ratio[y]:.1%} of premium in {y}, against {usual:.1%} in a usual year; "
+                   "is part of the year missing, repeated or in other units?", None, float(abs(ratio[y] - usual) * both.p[y]), (str(y),))
+
+
+@_kind
+def loss_level(df: pd.DataFrame, tables: Tables, *, low: float = 0.1, high: float = 3.0, swing: float | None = None, **_: Any):
+    """Losses against premium. ``swing`` compares each year with the others instead of judging the level."""
+    if "origin_start" in df:
+        d = df[df.evaluation_date == df.evaluation_date.max()]
+        loss = d[["paid_loss", "case_loss"]].sum(axis=1).groupby(d.origin_start.dt.year).sum()
+    else:
+        t = tables.get("claim_transactions")
+        if t is None:
+            return
+        t = t.sort_values("transaction_date", kind="stable").groupby("claim_id")
+        loss = df.claim_id.map(t.paid_loss.sum() + t.case_loss.last()).groupby(df.loss_date.dt.year).sum()
+    yield from _against_premium(loss, tables, "losses", low, high, swing)
+
+
+@_kind
+def expense_level(df: pd.DataFrame, tables: Tables, *, low: float = 0.03, high: float = 1.0, swing: float | None = None, **_: Any):
+    yield from _against_premium(df.amount.groupby(df.calendar_year.astype(int)).sum(), tables, "expenses", low, high, swing)
+
+
+@_kind
+def usual_items(df: pd.DataFrame, tables: Tables, *, column: str, items: Mapping[str, Sequence[str]], minimum: int = 1, **_: Any):
+    """Kinds of row that nearly every carrier has. ``items`` is a name and the words that show it is there."""
+    if len(df) < minimum:
+        return
+    have = df[column].dropna().astype(str).str.lower().unique()
+    for name, words in items.items():
+        if not any(w in h for h in have for w in words):
+            yield f"no {name} anywhere in {column}; was it left out of the file?", None, None, None
+
+
+@_kind
+def reaches(df: pd.DataFrame, tables: Tables, *, date: str, as_of: str, days: int = 45, **_: Any):
+    """A file that stops before the valuation date. One with few rows may simply have been quiet."""
+    cut, d = pd.Timestamp(as_of), df[date].dropna()
+    d = d[d <= cut]
+    if d.empty or (d > d.max() - pd.Timedelta(days=365)).sum() < 60:
+        return
+    if (cut - d.max()).days > days:
+        yield f"the last {date} is {d.max().date()}, {(cut - d.max()).days} days before the valuation date {cut.date()}; is the file up to date?", None, None, None
+
+
+@_kind
+def periods_reach(df: pd.DataFrame, tables: Tables, *, date: str, as_of: str, **_: Any):
+    """Totals by month, quarter or year whose last period ends before the valuation date."""
+    starts, cut = pd.DatetimeIndex(sorted(df[date].dropna().unique())), pd.Timestamp(as_of)
+    if len(starts) < 2:
+        return
+    months = min((b.year - a.year) * 12 + b.month - a.month for a, b in zip(starts, starts[1:]))
+    if months < 1:
+        return
+    end = starts[-1] + pd.DateOffset(months=months) - pd.Timedelta(days=1)
+    if end < cut:
+        yield f"the totals stop at {end.date()}, before the valuation date {cut.date()}, so the last year is only partly here", None, None, None
+
+
+@_kind
+def years_reach(df: pd.DataFrame, tables: Tables, *, column: str, as_of: str, **_: Any):
+    """Every calendar year that is complete at the valuation date should be here."""
+    cut = pd.Timestamp(as_of)
+    last = cut.year if (cut.month, cut.day) == (12, 31) else cut.year - 1
+    have = set(df[column].dropna().astype(int))
+    gone = sorted(set(range(min(have), last + 1)) - have) if have else []
+    if gone:
+        yield f"no rows for {', '.join(map(str, gone))}, though the run is valued at {cut.date()}", None, None, tuple(map(str, gone))
+
+
+@_kind
+def paid_as_total(df: pd.DataFrame, tables: Tables, *, share: float = 0.8, minimum: int = 20, **_: Any):
+    """Each payment at least as large as the one before, claim after claim: running totals, not payments."""
+    d = df[df.paid_loss > 0]
+    if "transaction_date" in d:
+        d = d.sort_values(["claim_id", "transaction_date"], kind="stable")
+    several = d[d.groupby("claim_id").claim_id.transform("size") >= 3]
+    never_falls = several.paid_loss.diff().where(several.claim_id == several.claim_id.shift()).fillna(0).ge(0).groupby(several.claim_id).all()
+    if len(never_falls) >= minimum and never_falls.mean() > share:
+        yield (f"on {never_falls.mean():.0%} of the {len(never_falls):,} claims with three or more payments, no payment is smaller than the one before; "
+               "these look like running totals, which would be added up again", None, None, None)
+
+
+@_kind
+def far_above(df: pd.DataFrame, tables: Tables, *, times: float = 10.0, minimum: int = 50, **_: Any):
+    """One payment many times the next largest of its coverage: a slip in typing, or a loss worth knowing about."""
+    claims = tables.get("claims")
+    if claims is None:
+        return
+    cover = df.claim_id.map(claims.drop_duplicates("claim_id").set_index("claim_id").coverage)
+    for c, g in df[df.paid_loss > 0].groupby(cover):
+        top = g.paid_loss.nlargest(2)
+        if len(g) >= minimum and top.iloc[0] > times * top.iloc[1]:
+            yield (f"a {c} payment of {top.iloc[0]:,.0f} is {top.iloc[0] / top.iloc[1]:.0f} times the next largest", df.index == top.index[0],
+                   float(top.iloc[0]), None)
+
+
+@_kind
+def no_reserves(df: pd.DataFrame, tables: Tables, *, minimum: int = 20, **_: Any):
+    """Open claims, and not one with a case reserve."""
+    claims = tables.get("claims")
+    if claims is None or "close_date" not in claims:
+        return
+    still = int(claims.close_date.isna().sum())
+    if still >= minimum and not (df.case_loss.fillna(0) != 0).any():
+        yield f"{still:,} claims are open but no transaction carries a case reserve", None, None, None
+
+
+@_kind
+def paid_falls(df: pd.DataFrame, tables: Tables, *, share: float = 0.25, **_: Any):
+    """Losses paid to date should not drop much: a mistyped figure, or yearly amounts instead of running totals."""
+    groups = [c for c in ("coverage", "origin_start") if c in df]
+    s = df.groupby([*groups, "evaluation_date"], dropna=False).paid_loss.sum().reset_index().sort_values("evaluation_date")
+    g = s.groupby(groups, dropna=False).paid_loss
+    s = s.assign(before=g.shift(), peak=g.transform("max"))
+    bad = s[(s.before > 0) & (s.paid_loss < (1 - share) * s.before) & (s.before > 0.1 * s.peak)]
+    if len(bad):
+        w = bad.loc[(bad.before - bad.paid_loss).idxmax()]
+        name = f"{w.coverage} " if "coverage" in bad else ""
+        yield (f"paid to date falls by more than {share:.0%} in {len(bad)} places, most for {name}{w.origin_start.year}: {w.before:,.0f} becomes "
+               f"{w.paid_loss:,.0f} at {w.evaluation_date.date()}; is a figure mistyped, or are these yearly amounts?", None, float(w.before - w.paid_loss),
+               tuple(f"{getattr(r, 'coverage', '')} {r.origin_start.year}".strip() for r in bad.head(5).itertuples()))
+
+
+@_kind
+def case_holds_paid(df: pd.DataFrame, tables: Tables, *, months: int = 36, minimum: int = 5, **_: Any):
+    """Years old enough to be mostly settled should hold less in reserve than they have paid."""
+    d = df[(df.paid_loss > 0) & (df.evaluation_date >= df.origin_start + pd.DateOffset(months=months))]
+    if len(d) >= minimum and (d.case_loss >= d.paid_loss).mean() > 0.9:
+        yield f"case reserves are at least as large as paid losses even {months} months on; does the case column already include paid?", None, float(d.case_loss.sum()), None
+
+
 # ---- running them ----------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -414,12 +581,20 @@ def run_checks(tables: Mapping[str, pd.DataFrame | Loaded], checks: Sequence[Che
     return Report(tuple(found), tuple(ran), tuple(skipped))
 
 
+# columns a kind reads that its settings do not name
+READS = {"expense_level": ("calendar_year", "amount"), "paid_as_total": ("claim_id", "paid_loss"), "far_above": ("claim_id", "paid_loss"),
+         "no_reserves": ("case_loss",), "paid_falls": ("origin_start", "evaluation_date", "paid_loss"),
+         "case_holds_paid": ("origin_start", "evaluation_date", "paid_loss", "case_loss")}
+
+
 def _needs(c: Check) -> list[str]:
     s = c.settings
     one = [s[k] for k in ("column", "first", "then", "when", "a", "b", "date", "top", "bottom", "period", "ignoring") if isinstance(s.get(k), str)]
     if c.kind == "date_within":
         one = [s["column"]]
-    return one
+    if c.kind == "loss_level":
+        return ["loss_date", "claim_id"] if c.table == "claims" else ["origin_start", "evaluation_date", "paid_loss", "case_loss"]
+    return [*one, *READS.get(c.kind, ())]
 
 
 def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
@@ -454,6 +629,26 @@ def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
         Check("reserves not negative", "not_negative", T, settings={"columns": ["case_loss", "case_alae"]}),
         Check("premium per exposure is steady", "jump", "premium_summary", "warning",
               {"top": "earned_premium", "bottom": "earned_exposure", "period": "period_start", "by": ["coverage"]}),
+        Check("premium per exposure is steady", "jump", P, "warning",
+              {"top": "written_premium", "bottom": "written_exposure", "period": "booked_date", "by": ["coverage"], "yearly": True}),
+        Check("transaction under two numbers", "same_facts", P, "warning", {
+            "columns": ["policy_id", "risk_id", "coverage", "transaction_type", "effective_date", "expiration_date", "booked_date", "written_premium", "written_exposure"],
+            "ignoring": "transaction_id"}),
+        Check("cancellations are here", "usual_items", P, "warning", {"column": "transaction_type", "items": {"cancellation": ["cancel"]}, "minimum": 1000}),
+        Check("losses and premium in the same units", "loss_level", C),
+        Check("losses and premium in the same units", "loss_level", "loss_summary"),
+        Check("losses are steady against premium", "loss_level", C, "warning", {"swing": 3.0}),
+        Check("losses are steady against premium", "loss_level", "loss_summary", "warning", {"swing": 3.0}),
+        Check("payments are single payments", "paid_as_total", T),
+        Check("one payment far above the rest", "far_above", T, "warning"),
+        Check("open claims have reserves", "no_reserves", T),
+        Check("paid to date does not fall", "paid_falls", "loss_summary", "warning"),
+        Check("case reserves leave out paid", "case_holds_paid", "loss_summary"),
+        Check("repeated expense row", "unique", "expenses", settings={"columns": ["calendar_year", "category", "coverage", "state", "amount"]}),
+        Check("expenses and premium in the same units", "expense_level", "expenses"),
+        Check("expenses are steady against premium", "expense_level", "expenses", "warning", {"swing": 1.4}),
+        Check("usual expenses are here", "usual_items", "expenses", "warning", {
+            "column": "category", "items": {"commission": ["commission", "brokerage"], "unallocated loss adjustment expense (ULAE)": ["ulae", "adjust", "a&o"]}}),
         Check("claims do not disappear", "shrinking", "loss_summary", settings={"column": "reported"}),
         Check("repeated summary row", "unique", "loss_summary", settings={"columns": ["origin_start", "evaluation_date", "coverage", "cat"]}),
         Check("repeated premium row", "unique", "premium_summary", settings={"columns": ["period_start", "coverage"]}),
@@ -465,6 +660,11 @@ def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
         out += [
             *(Check(name, "empty_years", table, severity, {"as_of": last, "chance": chance}) for table in (C, "loss_summary")
               for name, severity, chance in (("a year of claims is missing", "error", False), ("a year without claims", "warning", True))),
+            Check("policies reach the valuation date", "reaches", P, "warning", {"date": "booked_date", "as_of": last}),
+            Check("claims reach the valuation date", "reaches", C, "warning", {"date": "report_date", "as_of": last}),
+            Check("payments reach the valuation date", "reaches", T, "warning", {"date": "transaction_date", "as_of": last}),
+            Check("premium totals reach the valuation date", "periods_reach", "premium_summary", settings={"date": "period_start", "as_of": last}),
+            Check("expenses reach the valuation date", "years_reach", "expenses", "warning", {"column": "calendar_year", "as_of": last}),
             Check("closed claims hold no reserve", "closed_with_reserve", C, "warning", {"as_of": last}),
             Check("nothing after the valuation date (claims)", "date_within", C, "warning", {"column": "report_date", "last": last}),
             Check("nothing after the valuation date (payments)", "date_within", T, "warning", {"column": "transaction_date", "last": last}),
