@@ -413,6 +413,16 @@ def _mismatched(tables: Mapping[str, Any], s: Settings, sources: Sources) -> tup
                 f"premium is {p.premium} but losses are {l.losses}",
             )
         )
+    unused = [c for c in sources.industry if c not in s.coverages]
+    if unused:
+        out.append(
+            DataException(
+                "industry coverages are used",
+                "warning",
+                "industry_losses",
+                f"industry losses are given for {', '.join(unused)}, which is not a coverage of this run",
+            )
+        )
     if sources.losses == "totals" and l is not None and l.large_loss_cap is not None and l.large_loss_cap != s.loss_cap:
         out.append(
             DataException(

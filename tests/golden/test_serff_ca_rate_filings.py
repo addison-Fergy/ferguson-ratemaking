@@ -1,4 +1,4 @@
-"""Three approved California personal auto rate filings, rebuilt end to end through ``FilingRun``.
+"""Four approved California personal auto rate filings, rebuilt end to end through ``FilingRun``.
 
 * CSAA General (SERFF WSUN-134134042, CDI 24-1171), approved 1/22/2025 at +6.2%.
   Highest permitted change +14.7%. Years end March 31.
@@ -6,6 +6,10 @@
   at +6.9%. Highest permitted change +20.1% with all three variances it asked
   for (2A, 7C, 8A), the version tested here. Years end December 31. It is a
   sister company of CSAA General, so it is not a fully independent third case.
+* The Exchange's filing before that (SERFF WSUN-133802823, CDI 23-2721), approved
+  3/6/2024 at +9.5%. Tested on its last workbooks, with data to 2023Q3 and the
+  one variance it asked for (7C): highest permitted change +26.4%. (The +30.2%
+  on its SERFF page is the same with data to 2023Q2.) Years end September 30.
 * Safeway (SERFF PERR-133597619, CDI 23-708), approved 4/12/2024 at +8.6%.
   Highest permitted change +17.8%. Years end September 30.
 
@@ -22,7 +26,7 @@ What the filings need that a run has no place for yet, worked around here:
 * claims closed without payment left out of credibility: the standard is
   scaled so that the run lands on the filed credibility.
 
-All three workbooks trended to a date other than the approved effective date
+Three of the workbooks trended to a date other than the approved effective date
 (CSAA General's to 1/1/2025, the Exchange's to 10/1/2024 although approved for
 8/1/2024, Safeway's to 6/1/2023). The tests use the workbooks' dates.
 """
@@ -73,6 +77,22 @@ FILINGS = {
         },
         # its workbook trends 2.2567 years where the engine counts 2.25
         "tolerance": 0.002,
+    },
+    "csaa_exchange_2023": {
+        "months": 3,
+        "trended_to": "2024-04-01",
+        "effective": "2024-04-01",
+        "prior": "2023-09-01",
+        "term": 12,
+        "terms": {12: 1.0},
+        "overall": 0.264134,
+        "changes": {
+            "2017-01-01": (0, 0.234, -0.187, 0, 0.14, -0.04, 0.07, -0.15),
+            "2018-01-01": (0.02, 0.11, 0.215, 0.25, 0.6, -0.025, 0.05, -0.07),
+            "2023-09-01": (0.092, 0.006, -0.304, -0.194, 0.313, 0.652, 0.164, 0.987),
+        },
+        # its workbook also trends slightly longer than the engine; worst is property damage, 0.25 point
+        "tolerance": 0.003,
     },
     "safeway": {
         "months": 3,
@@ -271,3 +291,33 @@ def test_credibility_leaves_out_claims_closed_without_payment(runs, name, c):
     now = triangle(s.assign(paying=s.reported - (s.closed - s.closed_with_pay)), "paying")
     claims = sum(now.latest(first + i)[1] for i in years_used(d))
     assert min(1.0, (claims / 3000) ** 0.5) == pytest.approx(d["credibility"], abs=1e-9)
+
+
+# ---- the engine's own loss trend, on data nobody tuned it to -------------------------
+
+
+def quarterly(name: str, c: str) -> pd.DataFrame:
+    rows = FILED[name][c]["loss_quarters"][-24:]
+    return pd.DataFrame(
+        {
+            "period_start": [quarter(r[0], name) for r in rows],
+            "claims": [r[2] for r in rows],
+            "reported": [r[3] for r in rows],
+            "loss": [r[4] for r in rows],
+            "coverage": c,
+        }
+    )
+
+
+@pytest.mark.parametrize("name", ("csaa_exchange", "csaa_exchange_2023"))
+@pytest.mark.parametrize("c", ("Bodily Injury", "Property Damage", "Comprehensive"))
+def test_a_steady_trend_far_from_recent_years_is_flagged(runs, name, c):
+    """A book this large fixes its long-run trend closely, so a check on noise alone let these three pass."""
+    given = runs[name, c]
+    run = FilingRun(given.settings, given.tables | {"quarterly_losses": quarterly(name, c)})
+    trend = run[f"trend/{c}"]
+    low, high = trend.range
+    assert (high - low) / 2 < 0.03  # not noisy
+    assert trend.annual < FILED[name][c]["loss_trend"] and trend.options["reported frequency and severity, 12 points"] > trend.annual + 0.05
+    assert any("may be too low" in x for x in trend.concerns)
+    assert f"loss trend/{c}" in run.needs_choice

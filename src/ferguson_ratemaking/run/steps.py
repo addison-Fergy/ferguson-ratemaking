@@ -28,6 +28,7 @@ from .steps_experience import (
     _on_level,
     _on_level_totals,
     _trend,
+    _industry_series,
     _trend_series,
     _ultimates,
 )
@@ -101,7 +102,7 @@ def filing_steps(
     s: Settings, has_plan: bool, sources: Sources = DETAIL, studies: Sequence[FactorStudy] = ()
 ) -> list[Step]:
     data = sources.tables
-    detail = sources == DETAIL
+    detail = sources.detail
     steps = [
         Step(
             "data checks",
@@ -185,10 +186,26 @@ def filing_steps(
                 ),
                 f"Loss trend, {c}",
             ),
+            *(
+                (
+                    Step(
+                        f"industry trend/{c}",
+                        _industry_series(c),
+                        ("data accepted", "industry_losses", "settings.valuation"),
+                        f"Loss trend, {c}",
+                    ),
+                )
+                if c in sources.industry
+                else ()
+            ),
             Step(
                 f"trend/{c}",
-                _trend(c, s.coverages),
-                (*(f"trend series/{x}" for x in s.coverages), *k("loss trend")),
+                _trend(c, s.coverages, c in sources.industry),
+                (
+                    *(f"trend series/{x}" for x in s.coverages),
+                    *((f"industry trend/{c}",) if c in sources.industry else ()),
+                    *k("loss trend"),
+                ),
                 f"Loss trend, {c}",
             ),
             Step(

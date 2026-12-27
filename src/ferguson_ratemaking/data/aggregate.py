@@ -356,23 +356,26 @@ def quarter_totals(
         payers = tx.assign(p=paid).groupby("claim_id").p.sum()
         done = cl[(cl.close_date <= cut) & cl.claim_id.isin(payers.index[payers > 0])]
         count = done.groupby(period_start(done.close_date, 3)).size()
+        new = cl[cl.report_date <= cut]
+        reported = new.groupby(period_start(new.report_date, 3)).size()
     elif basis == "accident":
         c = claims_as_of(cl, tx, cut, net_of_recoveries=net_of_recoveries)
         q = period_start(c.loss_date, 3)
         total = c.paid_loss + c.case_loss + ((c.paid_alae + c.case_alae) if include_alae else 0.0)
-        loss, count = total.groupby(q).sum(), (total > 0).groupby(q).sum()
+        loss, count, reported = total.groupby(q).sum(), (total > 0).groupby(q).sum(), None
     else:
         raise ValueError("basis must be 'calendar' or 'accident'")
-    return by_quarter(e, count, loss, cut)
+    return by_quarter(e, count, loss, cut, reported)
 
 
-def by_quarter(exposure: pd.DataFrame, count: pd.Series, loss: pd.Series, cut: pd.Timestamp) -> pd.DataFrame:
-    """Totals by first day of the quarter, one row for every finished quarter."""
+def by_quarter(exposure: pd.DataFrame, count: pd.Series, loss: pd.Series, cut: pd.Timestamp, reported: pd.Series | None = None) -> pd.DataFrame:
+    """Totals by first day of the quarter, one row for every finished quarter. ``reported`` adds claims reported, where they are known."""
     e = exposure[["earned_exposure", "earned_premium"]]
     quarters = pd.date_range(e.index.min(), e.index.max(), freq="QS")
     if quarters[-1] + pd.DateOffset(months=3) > cut + pd.Timedelta(days=1):
         quarters = quarters[:-1]  # an unfinished quarter
-    return e.reindex(quarters).fillna(0.0).assign(claims=count.reindex(quarters).fillna(0.0), loss=loss.reindex(quarters).fillna(0.0))
+    out = e.reindex(quarters).fillna(0.0).assign(claims=count.reindex(quarters).fillna(0.0), loss=loss.reindex(quarters).fillna(0.0))
+    return out if reported is None else out.assign(reported=reported.reindex(quarters).fillna(0.0))
 
 
 def first_full_quarter(claims: pd.DataFrame, transactions: pd.DataFrame, as_of: Any, *, coverage: str, first_exposure: Any, share: float = 0.8) -> pd.Timestamp | None:
@@ -406,4 +409,6 @@ def roll(quarters: pd.DataFrame, window: int = 4) -> pd.DataFrame:
         "exposure": r.earned_exposure, "claims": r.claims, "loss": r.loss,
         "frequency": r.claims / r.earned_exposure, "severity": r.loss / r.claims.where(r.claims > 0),
         "pure_premium": r.loss / r.earned_exposure, "average_premium": r.earned_premium / r.earned_exposure})
+    if "reported" in r:
+        out = out.assign(reported=r.reported, reported_frequency=r.reported / r.earned_exposure)
     return out.reset_index(drop=True)

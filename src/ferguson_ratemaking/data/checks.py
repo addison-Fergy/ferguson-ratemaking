@@ -766,6 +766,7 @@ def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
         Check("repeated summary row", "unique", "loss_summary", settings={"columns": ["origin_start", "evaluation_date", "coverage", "cat"]}),
         Check("repeated premium row", "unique", "premium_summary", settings={"columns": ["period_start", "coverage"]}),
         Check("repeated quarter", "unique", "quarterly_losses", settings={"columns": ["period_start", "coverage"]}),
+        Check("repeated industry quarter", "unique", "industry_losses", settings={"columns": ["period_start", "coverage"]}),
         Check("rate history matches renewals", "rates_match_renewals", "rate_changes", "warning"),
         Check("repeated rate change", "unique", "rate_changes", settings={"columns": ["effective_date", "coverage"]}),
     ]

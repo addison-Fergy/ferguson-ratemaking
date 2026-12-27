@@ -19,6 +19,7 @@ RUN_TABLES = (
     "premium_summary",
     "loss_summary",
     "quarterly_losses",
+    "industry_losses",
 )
 
 
@@ -82,6 +83,7 @@ class Sources:
     premium: str  # detail | totals
     losses: str
     quarterly: bool = True  # is there a quarterly loss series to fit trends to
+    industry: tuple[str, ...] = ()  # coverages with an industry loss series to weight their trends with
 
     @classmethod
     def of(cls, tables: Mapping[str, Any]) -> "Sources":
@@ -101,7 +103,11 @@ class Sources:
         gone += [t for t in ("rate_changes", "expenses") if t not in tables]
         if gone:
             raise ValueError(f"the run needs {'; '.join(gone)}")
-        return cls(premium, losses, losses == "detail" or "quarterly_losses" in tables)
+        return cls(premium, losses, losses == "detail" or "quarterly_losses" in tables, _industry(tables))
+
+    @property
+    def detail(self) -> bool:
+        return self.premium == self.losses == "detail"
 
     @property
     def tables(self) -> tuple[str, ...]:
@@ -109,21 +115,33 @@ class Sources:
             *(("policy_transactions",) if self.premium == "detail" else ("premium_summary",)),
             *(("claims", "claim_transactions") if self.losses == "detail" else ("loss_summary",)),
             *(("quarterly_losses",) if self.losses == "totals" and self.quarterly else ()),
+            *(("industry_losses",) if self.industry else ()),
         )
+
+
+def _industry(tables: Mapping[str, Any]) -> tuple[str, ...]:
+    if "industry_losses" not in tables:
+        return ()
+    t = getattr(tables["industry_losses"], "frame", tables["industry_losses"])
+    if "coverage" not in t or t.coverage.isna().any():
+        raise ValueError("every row of the industry losses has to name the run's coverage it stands for")
+    return tuple(sorted(t.coverage.unique()))
 
 
 DETAIL = Sources("detail", "detail")
 
 
-# Severity plus half of the frequency change (frequency swings rarely last), weighted with the other coverages where a
-# coverage has few claims. It missed by less than the latest 12 rolling points on synthetic carriers and on unrelated
-# simulated histories. It is a starting point for a person, not a finding.
-DEFAULT_TREND = "weighted with the book, separate "
+# Severity plus a quarter of the frequency change, weighted with the industry's trend, or with the run's other
+# coverages where there is no industry series. Frequency swings rarely last: counting all or half of the 2020 drop
+# missed by more on California industry data, three carriers' filed experience and simulated histories. No method
+# tried came close on the first two (typical misses of 12 to 15 points a year), so it is a starting point for a
+# person, not a finding.
+DEFAULT_TREND = {True: "weighted with the industry, separate ", False: "weighted with the book, separate "}
 
 
 def standard_choices(s: Settings, *, profit: float = 0.05, sources: Sources = DETAIL) -> tuple[Choice, ...]:
     """A starting point for every judgment, marked as not reviewed."""
-    trend = DEFAULT_TREND + ("quarters" if sources.quarterly else "years")
+    unit = "quarters" if sources.quarterly else "years"
     if s.target_return is not None and s.method != "california":
         profit = Pick("target return")  # type: ignore[assignment]
     level = "by policy" if sources.premium == "detail" else "parallelogram"
@@ -138,7 +156,7 @@ def standard_choices(s: Settings, *, profit: float = 0.05, sources: Sources = DE
             Choice(f"loss basis/{c}", "incurred"),
             Choice(f"ultimate method/{c}", "chain ladder"),
             Choice(f"expected loss ratio/{c}", None),
-            Choice(f"loss trend/{c}", Pick(trend)),
+            Choice(f"loss trend/{c}", Pick(DEFAULT_TREND[c in sources.industry] + unit)),
             Choice(f"premium trend/{c}", 0.0),
             Choice(f"on-level method/{c}", level),
             Choice(f"excess load/{c}", Pick("all years")),

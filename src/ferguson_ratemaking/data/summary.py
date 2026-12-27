@@ -127,12 +127,17 @@ def yearly_trend(prepared: pd.DataFrame, premium: pd.DataFrame, valuation: Any) 
         raise ValueError("a loss trend needs claims closed with payment, by quarter or in the loss triangles; or enter a trend")
     p = prepared[~prepared["cat"]]
     f = pd.DataFrame({"claims": calendar_change(p, ["closed_with_pay"], valuation), "loss": calendar_paid(p, valuation)})
+    if "reported" in p and p.reported.notna().all():
+        f["reported"] = calendar_change(p, ["reported"], valuation)
     f = f.join(premium[["earned_exposure", "earned_premium"]], how="inner")
     f = f[f.earned_exposure > 0]
-    return pd.DataFrame({
+    out = pd.DataFrame({
         "quarter_end": pd.to_datetime([f"{y}-12-31" for y in f.index]), "exposure": f.earned_exposure, "claims": f.claims, "loss": f.loss,
         "frequency": f.claims / f.earned_exposure, "severity": f.loss / f.claims.where(f.claims > 0),
-        "pure_premium": f.loss / f.earned_exposure, "average_premium": f.earned_premium / f.earned_exposure}).reset_index(drop=True)
+        "pure_premium": f.loss / f.earned_exposure, "average_premium": f.earned_premium / f.earned_exposure})
+    if "reported" in f:
+        out = out.assign(reported=f.reported, reported_frequency=f.reported / f.earned_exposure)
+    return out.reset_index(drop=True)
 
 
 def quarterly_trend(quarters: pd.DataFrame, premium: pd.DataFrame, valuation: Any) -> pd.DataFrame:
@@ -152,11 +157,12 @@ def quarter_totals(quarters: pd.DataFrame, premium: pd.DataFrame, valuation: Any
             raise ValueError("quarterly losses need exposure and premium by quarter as well")
         e = premium.groupby("period_start")[["earned_exposure", "earned_premium"]].sum()
     count, loss = q.claims.sum(), q.loss.sum()
+    reported = q.reported.sum() if "reported" in quarters and quarters.reported.notna().all() else None
     every = pd.date_range(max(e.index.min(), count.index.min()), min(e.index.max(), count.index.max()), freq="QS")
     gone = [d for d in every if d not in count.index or d not in e.index]
     if gone:
         raise ValueError(f"the quarterly tables have no quarter starting {gone[0].date()}")
-    return by_quarter(e.loc[every], count, loss, _day(valuation))
+    return by_quarter(e.loc[every], count, loss, _day(valuation), reported)
 
 
 def first_full_period(prepared: pd.DataFrame, share: float = 0.8) -> pd.Timestamp | None:
@@ -197,7 +203,7 @@ def leaves_out_older(quarters: pd.DataFrame, prepared: pd.DataFrame) -> bool:
 
 
 def quarterly_losses(claims: pd.DataFrame, transactions: pd.DataFrame, valuation: Any, quarters: Sequence[Any]) -> pd.DataFrame:
-    """Claims closed with payment and dollars paid by calendar quarter, from claim detail."""
+    """Claims closed with payment, claims reported and dollars paid by calendar quarter, from claim detail."""
     c, t = claims, transactions
     plain = c[c.cat_code.isna()] if "cat_code" in c else c
     known = t[t.claim_id.isin(plain.claim_id) & (t.transaction_date <= _day(valuation))]
@@ -207,8 +213,10 @@ def quarterly_losses(claims: pd.DataFrame, transactions: pd.DataFrame, valuation
     now = claims_as_of(plain, known, valuation)
     done = now[now.is_closed & (now.paid_loss + now.paid_alae > 0)]
     count = done.groupby([done.coverage, period_start(done.close_date, 3).rename("period_start")]).size()
+    new = plain[plain.report_date <= _day(valuation)]
+    reported = new.groupby([new.coverage, period_start(new.report_date, 3).rename("period_start")]).size()
     every = pd.MultiIndex.from_product([sorted(c.coverage.unique()), list(quarters)], names=["coverage", "period_start"])
-    return pd.DataFrame({"claims": count.reindex(every).fillna(0.0), "loss": loss.reindex(every).fillna(0.0)}).reset_index()
+    return pd.DataFrame({k: v.reindex(every).fillna(0.0) for k, v in (("claims", count), ("loss", loss), ("reported", reported))}).reset_index()
 
 
 def summarize(tables: Mapping[str, pd.DataFrame], valuation: Any, *, cap: float | None = None) -> dict[str, pd.DataFrame]:
