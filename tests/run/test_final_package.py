@@ -24,7 +24,7 @@ GOOD = "PD good_driver"
 def run(carrier):
     ticks = iter(range(10_000))
     return FilingRun(Settings(COVERAGES, date(2025, 12, 31), date(2026, 7, 1), years=3, loss_cap=100_000.0), carrier["tables"],
-                     [Choice(f"filed change/{c}", 0.05, "actuary", "market") for c in COVERAGES] + [Choice("loss trend/UM", 0.08, "actuary", "same as BI")],
+                     [Choice(f"filed change/{c}", 0.05, "actuary", "market") for c in COVERAGES] + [Choice(f"loss trend/{c}", 0.08 if c == "UM" else 0.05, "actuary", "industry trend; too few claims here") for c in COVERAGES],
                      current_plan=carrier["plan"], book=carrier["book"], clock=lambda: f"t{next(ticks)}")
 
 

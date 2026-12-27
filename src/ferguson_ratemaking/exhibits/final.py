@@ -146,7 +146,9 @@ class NotReady(RuntimeError):
 def blockers(run: FilingRun, pack: Package | None = None) -> tuple[str, ...]:
     """Everything in the way of a final package, most basic first. Empty means it can be made."""
     words = {"open": "is not approved", "changed": "changed after {by} approved it", "evidence changed": "rests on evidence that changed after {by} approved it"}
-    out = [f"{r.item} {words[r.status].format(by=r.by)}" for r in run.review() if not r.approved]
+    choose = set(run.needs_choice)
+    out = [f"{r.item} rests on too little data for the engine to choose; someone has to, with a reason" if r.item in choose
+           else f"{r.item} {words[r.status].format(by=r.by)}" for r in run.review() if not r.approved or r.item in choose]
     out += [f"the filed change for {c} is outside the range California permits" for c in run.not_permitted]
     for s in run.studies:
         out += [f"{f.exhibit.title}: {', '.join(f.unexplained)} strays from the indication without a reason" for f in factor_exhibits(run, s.table) if f.unexplained]

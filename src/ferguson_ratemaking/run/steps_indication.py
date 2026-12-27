@@ -60,19 +60,23 @@ def _paid(g: Mapping[str, Any], sources: Sources, c: str | None, years: Sequence
 
 def _expenses(c: str, sources: Sources = DETAIL):
     def step(g: Mapping[str, Any]) -> Expenses:
-        e, rules = g["expenses"], g["settings.expense_rules"]
+        everything, rules = g["expenses"], g["settings.expense_rules"]
         prem = g[f"premium/{c}"]
-        by_cov = "coverage" in e and e.coverage.notna().any()
-        e = _for(e, c) if by_cov else e
+        by_cov = "coverage" in everything and everything.coverage.notna().any()
+        e = _for(everything, c) if by_cov else everything
         years = sorted(set(e.calendar_year.astype(int)) & set(prem.index))[-3:]
         if not years:
             raise ValueError("no expense year matches a premium year")
-        base = prem if by_cov else _total_premium(g, sources)
+        company = _total_premium(g, sources)
+        base = prem if by_cov else company
         denominators = {k: base[f"{k}_premium"] for k in ("written", "earned") if f"{k}_premium" in base}
         table = e[e.calendar_year.isin(years)].groupby("category").amount.sum()
+        shared = [k for k, r in (rules or {}).items() if r.spread == "exposure" and k in set(everything.category)]
+        table = table.reindex(table.index.union(shared), fill_value=0.0)  # shared by every coverage, listed for it or not
         ulae_name = g["settings.ulae_category"]
         parts, fixed, variable = {}, 0.0, 0.0
         each = {y: 0.0 for y in years}  # fixed dollars this coverage carries, by year
+        concerns = []
         for cat, amount in table.items():
             if cat == ulae_name:
                 continue
@@ -83,16 +87,35 @@ def _expenses(c: str, sources: Sources = DETAIL):
                 raise ValueError(
                     f"'{cat}' is measured against {rule.basis} premium, which the premium summary does not have"
                 )
+            below = denominators[rule.basis]
+            ratio = float(amount / below.loc[years].sum())
             if not rule.include:
-                parts[cat] = (float(amount / denominators[rule.basis].loc[years].sum()), 0.0, 0.0)
+                parts[cat] = (ratio, 0.0, 0.0)
                 continue
-            ratio = float(amount / denominators[rule.basis].loc[years].sum())
-            parts[cat] = (ratio, ratio * rule.fixed, ratio * (1 - rule.fixed))
-            spent = e[e.category == cat].groupby("calendar_year").amount.sum()
+            if rule.spread == "exposure":
+                f, v, spent = _by_exposure(everything[everything.category == cat], rule, prem, company, years, cat)
+            else:
+                own = rule.share(c)
+                f, v = ratio * own, ratio * (1 - own)
+                amounts = e[e.category == cat].groupby("calendar_year").amount.sum()
+                spent = {
+                    y: float(amounts.get(y, 0.0)) * own
+                    * (1.0 if by_cov else float(prem[f"{rule.basis}_premium"][y] / below[y]))
+                    for y in years
+                }
+                if by_cov and not isinstance(rule.fixed, Mapping):
+                    whole = everything[(everything.category == cat) & everything.calendar_year.isin(years)].amount.sum()
+                    usual = float(whole / company[f"{rule.basis}_premium"].loc[years].sum())
+                    # a cost that follows premium has one ratio; a cost per car has a large one where premium is small
+                    if ratio > 2 * usual and ratio - usual > 0.05:
+                        concerns.append(
+                            f"{str(cat).replace('_', ' ')} is {ratio:.0%} of {c} premium and {usual:.0%} of all premium, so it is not spread "
+                            f"by premium; one fixed share for every coverage splits it wrongly. Give {c} its own fixed share, or spread by exposure"
+                        )
+            parts[cat] = (f + v, f, v)
             for y in years:
-                share = 1.0 if by_cov else float(prem[f"{rule.basis}_premium"][y] / denominators[rule.basis][y])
-                each[y] += float(spent.get(y, 0.0)) * rule.fixed * share
-            fixed, variable = fixed + ratio * rule.fixed, variable + ratio * (1 - rule.fixed)
+                each[y] += spent[y]
+            fixed, variable = fixed + f, variable + v
         ulae = 0.0
         if ulae_name is not None and ulae_name in table:
             paid = _paid(g, sources, c if by_cov else None, years)
@@ -104,9 +127,27 @@ def _expenses(c: str, sources: Sources = DETAIL):
             parts,
             ulae,
             {int(y): each[y] / float(prem.earned_exposure[y]) for y in years} if known else None,
+            tuple(concerns),
         )
 
     return step
+
+
+def _by_exposure(
+    spent: pd.DataFrame, rule: ExpenseRule, prem: pd.DataFrame, company: pd.DataFrame, years: Sequence[int], cat: str
+) -> tuple[float, float, dict[int, float]]:
+    """(fixed ratio, variable ratio, fixed dollars by year) when every exposure carries the same fixed dollars.
+
+    Works from the company's total for the category, whatever split by coverage the
+    carrier reports, so the coverages together still add up to that total.
+    """
+    if any("earned_exposure" not in x or not (x.earned_exposure.reindex(years) > 0).all() for x in (prem, company)):
+        raise ValueError(f"'{cat}' is spread by exposure, which needs earned exposures in the expense years")
+    total = spent[spent.calendar_year.isin(years)].groupby("calendar_year").amount.sum().reindex(years, fill_value=0.0)
+    dollars = total * float(rule.fixed) * prem.earned_exposure[years] / company.earned_exposure[years]  # type: ignore[arg-type]
+    column = f"{rule.basis}_premium"
+    variable = float(total.sum()) * (1 - float(rule.fixed)) / float(company[column][years].sum())  # type: ignore[arg-type]
+    return float(dollars.sum()) / float(prem[column][years].sum()), variable, {y: float(dollars[y]) for y in years}
 
 
 def _loads(c: str):

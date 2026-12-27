@@ -28,7 +28,7 @@ from .steps_experience import (
     _on_level,
     _on_level_totals,
     _trend,
-    _trend_totals,
+    _trend_series,
     _ultimates,
 )
 from .steps_indication import _expenses, _loads, _profit, _outside_loads, _indication, _filed, _overall
@@ -175,16 +175,20 @@ def filing_steps(
                 f"Premium at current rates, {c}",
             ),
             Step(
-                f"trend/{c}",
-                _trend(c),
-                ("data accepted", *data, "settings.valuation", *k("loss trend")),
+                f"trend series/{c}",
+                _trend_series(c, sources),
+                (
+                    "data accepted",
+                    *data,
+                    "settings.valuation",
+                    *(() if detail else (f"losses/{c}", f"premium/{c}")),
+                ),
                 f"Loss trend, {c}",
-            )
-            if detail
-            else Step(
+            ),
+            Step(
                 f"trend/{c}",
-                _trend_totals(c, sources),
-                ("data accepted", *data, f"losses/{c}", f"premium/{c}", "settings.valuation", *k("loss trend")),
+                _trend(c, s.coverages),
+                (*(f"trend series/{x}" for x in s.coverages), *k("loss trend")),
                 f"Loss trend, {c}",
             ),
             Step(

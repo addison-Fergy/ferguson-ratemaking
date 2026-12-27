@@ -26,6 +26,8 @@ settings = Settings(coverages=("PD",), valuation=date(2025, 12, 31), effective=d
 run = FilingRun(settings, tables)             # tables: name -> pandas DataFrame, see data/schema.py
 run["indication/PD"].indicated_change         # any step, by name
 run = run.choose("loss trend/PD", 0.05, "actuary", "recent quarters")   # gives a new run
+run.concerns                                  # where the data does not settle a judgment, and why
+run.trend_options("PD")                       # every trend on offer, and the change each would give
 run.review()                                  # every judgment, and who approved it
 package(run)                                  # the draft exhibits
 ```
@@ -36,6 +38,7 @@ package(run)                                  # the draft exhibits
 
 - **Steps.** A step has a name such as `indication/PD` and lists what it reads. `run/steps.py` lists them all. A step sees only what it names, so a change redoes only what depends on it.
 - **Choices.** Every judgment is a named choice with a value, a source and a reason. Nothing is judged silently: a default is marked as not reviewed.
+- **Weak trends wait for a person.** A run always gives a draft number. When the claims leave the yearly trend open by more than 3 points either way, `approve` and the final package refuse the engine's own trend until someone chooses one with a reason.
 - **Runs never change.** `choose`, `with_settings` and `with_tables` give a new run that shares finished work with the old one.
 - **Errors stop the run.** Data errors must be fixed or accepted with a reason.
 

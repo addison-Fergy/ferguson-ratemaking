@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from __future__ import annotations
-
+import math
 from dataclasses import replace
 from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
 
-from ..data.aggregate import Cap, loss_summary, premium_by_period, trend_data, triangle
+from ..data.aggregate import Cap, loss_summary, first_full_quarter, premium_by_period, quarter_totals, roll, triangle
 from ..data import summary as totals
 from ..data.checks import Report, run_checks, standard_checks
 from ..development import (
@@ -25,9 +24,10 @@ from ..development import (
 from ..reserving import benktander_ultimate, cape_cod, fit_tail
 from ..timeutil import year_fraction
 from ..trend import exponential_fit, trend_factor
+from ..trend_tests import TrendRegression, credibility_weighted_trend, t_critical, trend_regression
 from .choices import Decided, Pick, decide
-from .results import Development, TrendChoice, UltimateYear
-from .settings import RUN_TABLES, Sources
+from .results import Development, TrendChoice, TrendSeries, UltimateYear
+from .settings import DETAIL, RUN_TABLES, Sources
 
 ULTIMATE_METHODS = ("chain ladder", "bornhuetter-ferguson", "benktander", "cape cod")
 LOSS_BASES = {"incurred": ("incurred_loss", "incurred_alae"), "paid": ("paid_loss", "paid_alae")}
@@ -248,41 +248,45 @@ def _parallelogram(share: pd.Series, r: pd.DataFrame, years: Iterable[int]) -> d
     return out
 
 
-def _trend(c: str):
-    def step(g: Mapping[str, Any]) -> TrendChoice:
-        return _fit_trend(
-            trend_data(
-                _for(g["policy_transactions"], c),
-                g["claims"],
-                g["claim_transactions"],
-                g["settings.valuation"],
-                coverage=c,
-            ),
-            g[f"choice.loss trend/{c}"],
-        )
+LONGEST = 8  # years of history behind the default trend
+SHORTEST = {4: 12, 1: 3}  # points it needs, by points a year
+WIDEST = 0.03  # a 95% range more than this many points a year either side is a weak trend
+APART = 0.03  # how far coverages' true yearly trends usually lie from each other
+KEEP = {"frequency and severity": 1.0, "half of frequency, and severity": 0.5, "severity only": 0.0}
+WEIGHTED = "weighted with the book"
+
+
+def _trend_series(c: str, sources: Sources):
+    """The coverage's own experience, before anything is chosen from it."""
+
+    def step(g: Mapping[str, Any]) -> TrendSeries:
+        try:
+            return _own_series(c, sources, g)
+        except ValueError as e:  # said again if the trend turns out to need it; an entered trend does not
+            none = pd.DataFrame(columns=["claims", "loss", "frequency", "severity", "pure_premium"])
+            return TrendSeries(none, 4 if sources.quarterly else 1, {}, (), str(e))
 
     return step
 
 
-def _trend_totals(c: str, sources: Sources):
-    """From quarterly totals when there are some, otherwise from the triangles' diagonals, a point a year."""
-
-    def step(g: Mapping[str, Any]) -> TrendChoice:
-        choice, valuation = g[f"choice.loss trend/{c}"], g["settings.valuation"]
-        if sources.losses == "totals" and not sources.quarterly:
-            try:
-                q = totals.yearly_trend(g[f"losses/{c}"], g[f"premium/{c}"], valuation)
-            except ValueError:
-                if isinstance(choice, Pick) and choice.label != "none":
-                    raise
-                q = pd.DataFrame(
-                    columns=["claims", "loss", "frequency", "severity", "pure_premium"]
-                )  # an entered trend needs no series
-            return _fit_trend(q, choice, per_year=1)
+def _own_series(c: str, sources: Sources, g: Mapping[str, Any]) -> TrendSeries:
+    """By quarter where the tables allow it, otherwise from the triangles' diagonals, a point a year."""
+    valuation = g["settings.valuation"]
+    if sources == DETAIL:
+        q = quarter_totals(
+            _for(g["policy_transactions"], c), g["claims"], g["claim_transactions"], valuation, coverage=c
+        )
+    elif not sources.quarterly:
+        years = totals.yearly_trend(g[f"losses/{c}"], g[f"premium/{c}"], valuation)
+        points = years.rename(columns={"exposure": "earned_exposure"}).set_index("quarter_end")
+        points.index = pd.DatetimeIndex([pd.Timestamp(d.year, 1, 1) for d in points.index])
+        begins = totals.first_full_period(g[f"losses/{c}"])  # the diagonals hold no accident year before the first
+        return TrendSeries(years, 1, *_separate(points, 1, begins))
+    else:
         premium = (
             premium_by_period(_for(g["policy_transactions"], c), valuation, period="Q")
             if sources.premium == "detail"
-            else (totals.one_coverage(g["premium_summary"], c, "premium summary"))
+            else totals.one_coverage(g["premium_summary"], c, "premium summary")
         )
         if sources.losses == "totals":
             quarters = totals.one_coverage(g["quarterly_losses"], c, "quarterly losses")
@@ -293,12 +297,103 @@ def _trend_totals(c: str, sources: Sources):
                 valuation,
                 sorted(premium.period_start.unique()),
             )
-        return _fit_trend(totals.quarterly_trend(quarters, premium, valuation), choice)
+        q = totals.quarter_totals(quarters, premium, valuation)
+    begins = None
+    if sources.losses == "detail" and len(q):
+        begins = first_full_quarter(
+            g["claims"], g["claim_transactions"], valuation, coverage=c, first_exposure=q.index[0]
+        )
+    elif len(q) and totals.leaves_out_older(q, g[f"losses/{c}"]):
+        begins = totals.first_full_period(g[f"losses/{c}"])
+    return TrendSeries(roll(q), 4, *_separate(q, 4, begins))
+
+
+def _separate(
+    points: pd.DataFrame, per_year: int, begins: pd.Timestamp | None
+) -> tuple[dict[str, TrendRegression], tuple[str, ...]]:
+    """Frequency and severity fitted to points that share no claims, and what makes them weak.
+
+    A quarter counts by its claims, seasons have their own terms, and the history is as long as
+    there is (up to ``LONGEST`` years), so one odd stretch such as the pandemic cannot set the trend alone.
+    """
+    unit = "quarters" if per_year == 4 else "years"
+    p, notes = points.iloc[-LONGEST * per_year :], []
+    if begins is not None:
+        n = max(int((p.index >= begins).sum()), min(SHORTEST[per_year], len(p)))
+        p = p.iloc[-n:]
+        early = int((p.index < begins).sum())
+        if early:
+            notes.append(
+                f"the file has no claims from before {points.index[0].date()}, so quarters before {begins.date()} miss some "
+                f"closings, and {early} of them had to be used"
+            )
+    claims, loss, cars = (p[k].to_numpy(float) for k in ("claims", "loss", "earned_exposure"))
+    empty = np.flatnonzero(~((claims > 0) & (loss > 0) & (cars > 0)))
+    good = len(p) - len(empty)
+    if good < SHORTEST[per_year] or good < 0.6 * len(p):
+        return {}, (f"only {good} {unit} have paid claims, too few to fit a trend",)
+    fits = {
+        name: trend_regression(
+            [a / b if b > 0 else 0.0 for a, b in zip(top, bottom)],
+            periods_per_year=per_year,
+            seasonal=per_year == 4,
+            exclude=empty.tolist(),
+            weights=claims.tolist(),
+        )
+        for name, top, bottom in (("frequency", claims, cars), ("severity", loss, claims))
+    }
+    low, high = _range(fits, per_year)
+    if (high - low) / 2 > WIDEST:
+        notes.insert(
+            0,
+            f"{good} {unit} with {claims.sum():,.0f} paid claims put this coverage's own trend anywhere from {low:+.1%} to {high:+.1%} a year",
+        )
+    return fits, tuple(notes)
+
+
+def _own(fits: Mapping[str, TrendRegression], per_year: int, keep: float = 0.5) -> tuple[float, float]:
+    """Yearly trend in logs with ``keep`` of the frequency change, and its standard error."""
+    f, s = fits["frequency"].term("trend"), fits["severity"].term("trend")
+    return per_year * (keep * f.estimate + s.estimate), per_year * math.hypot(keep * f.standard_error, s.standard_error)
+
+
+def _range(fits: Mapping[str, TrendRegression], per_year: int) -> tuple[float, float]:
+    mid, error = _own(fits, per_year)
+    half = t_critical(0.95, fits["severity"].degrees_of_freedom) * error
+    return math.expm1(mid - half), math.expm1(mid + half)
+
+
+def _with_the_book(c: str, series: Mapping[str, TrendSeries]) -> float | None:
+    """The coverage's own trend, credibility weighted with the trend of all the run's coverages.
+
+    Each coverage counts by how closely its data fixes its trend, allowing for coverages whose
+    true trends differ by about ``APART``. A coverage with many claims keeps nearly its own.
+    """
+    known = {k: _own(s.fits, s.per_year) for k, s in series.items() if s.fits}
+    if not known:
+        return None
+    weight = {k: 1.0 / (APART**2 + e**2) for k, (_, e) in known.items()}
+    book = sum(weight[k] * m for k, (m, _) in known.items()) / sum(weight.values())
+    if c not in known:
+        return math.expm1(book)
+    own, error = known[c]
+    z = APART**2 / (APART**2 + error**2)
+    return math.expm1(credibility_weighted_trend(own, book, z))
+
+
+def _trend(c: str, coverages: Sequence[str]):
+    def step(g: Mapping[str, Any]) -> TrendChoice:
+        series = {k: g[f"trend series/{k}"] for k in coverages}
+        mine, choice = series[c], g[f"choice.loss trend/{c}"]
+        if mine.error and isinstance(choice, Pick) and choice.label != "none":
+            raise ValueError(mine.error)
+        return _fit_trend(mine, choice, _with_the_book(c, series))
 
     return step
 
 
-def _fit_trend(q: pd.DataFrame, choice: Any, per_year: int = 4) -> TrendChoice:
+def _fit_trend(series: TrendSeries, choice: Any, weighted: float | None) -> TrendChoice:
+    q, per_year = series.data, series.per_year
     empty = np.flatnonzero(~((q.claims > 0) & (q.loss > 0)).to_numpy())
     usable = q.iloc[
         empty[-1] + 1 if len(empty) else 0 :
@@ -322,8 +417,18 @@ def _fit_trend(q: pd.DataFrame, choice: Any, per_year: int = 4) -> TrendChoice:
     for k in f:
         options[f"frequency and severity, {k}"] = (1 + f[k]) * (1 + s[k]) - 1
         options[f"pure premium, {k}"] = p[k]
+    k = "separate quarters" if per_year == 4 else "separate years"
+    span = None
+    if series.fits:
+        a, b = series.fits["frequency"], series.fits["severity"]
+        f[k], s[k], fit[k] = a.annual_change, b.annual_change, (a.r_squared, b.r_squared)
+        p[k] = (1 + f[k]) * (1 + s[k]) - 1
+        options |= {f"{name}, {k}": math.expm1(_own(series.fits, per_year, keep)[0]) for name, keep in KEEP.items()}
+        span = _range(series.fits, per_year)
+    if weighted is not None:
+        options[f"{WEIGHTED}, {k}"] = weighted
     d = decide(choice, options)
-    return TrendChoice(float(d.value), d.label, f, s, p, fit, q)
+    return TrendChoice(float(d.value), d.label, f, s, p, fit, q, options, series.fits, span, series.concerns)
 
 
 def _ultimates(c: str):

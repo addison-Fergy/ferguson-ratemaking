@@ -324,6 +324,23 @@ def trend_data(
     by quarter of loss; recent quarters are immature and need development first.
     Only full windows are shown.
     """
+    return roll(quarter_totals(policy_transactions, claims, claim_transactions, as_of, coverage=coverage, basis=basis, include_alae=include_alae,
+                               include_cat=include_cat, net_of_recoveries=net_of_recoveries), window)
+
+
+def quarter_totals(
+    policy_transactions: pd.DataFrame,
+    claims: pd.DataFrame,
+    claim_transactions: pd.DataFrame,
+    as_of: Any,
+    *,
+    coverage: str,
+    basis: str = "calendar",
+    include_alae: bool = True,
+    include_cat: bool = False,
+    net_of_recoveries: bool = True,
+) -> pd.DataFrame:
+    """Exposure, premium, claims and losses of every finished quarter, on the bases ``trend_data`` describes."""
     cut = _date(as_of)
     pol = policy_transactions[policy_transactions.coverage == coverage]
     e = premium_by_period(pol, cut, period="Q").set_index("period_start")[["earned_exposure", "earned_premium"]]
@@ -346,17 +363,43 @@ def trend_data(
         loss, count = total.groupby(q).sum(), (total > 0).groupby(q).sum()
     else:
         raise ValueError("basis must be 'calendar' or 'accident'")
-    return rolling_trend(e, count, loss, cut, window)
+    return by_quarter(e, count, loss, cut)
 
 
-def rolling_trend(exposure: pd.DataFrame, count: pd.Series, loss: pd.Series, cut: pd.Timestamp, window: int = 4) -> pd.DataFrame:
-    """Quarterly totals, by first day of the quarter, as rolling frequency, severity and premium."""
+def by_quarter(exposure: pd.DataFrame, count: pd.Series, loss: pd.Series, cut: pd.Timestamp) -> pd.DataFrame:
+    """Totals by first day of the quarter, one row for every finished quarter."""
     e = exposure[["earned_exposure", "earned_premium"]]
     quarters = pd.date_range(e.index.min(), e.index.max(), freq="QS")
     if quarters[-1] + pd.DateOffset(months=3) > cut + pd.Timedelta(days=1):
         quarters = quarters[:-1]  # an unfinished quarter
-    f = e.reindex(quarters).fillna(0.0).assign(claims=count.reindex(quarters).fillna(0.0), loss=loss.reindex(quarters).fillna(0.0))
-    r = f.rolling(window).sum().dropna()
+    return e.reindex(quarters).fillna(0.0).assign(claims=count.reindex(quarters).fillna(0.0), loss=loss.reindex(quarters).fillna(0.0))
+
+
+def first_full_quarter(claims: pd.DataFrame, transactions: pd.DataFrame, as_of: Any, *, coverage: str, first_exposure: Any, share: float = 0.8) -> pd.Timestamp | None:
+    """Where calendar quarters stop missing old claims, or None when they never do.
+
+    A claim file that starts with the policy history has no claims from before it. Its first
+    quarters then show too few closings, and mostly small quick ones, so frequency seems to
+    climb. This is the quarter by which ``share`` of paid claims, going by the file's first two years of
+    losses, would have closed.
+    """
+    cut = _date(as_of)
+    c = claims[claims.coverage == coverage]
+    if c.empty or "close_date" not in c or c.loss_date.min() < _date(first_exposure) - pd.Timedelta(days=92):
+        return None
+    t = transactions[transactions.claim_id.isin(c.claim_id) & (transactions.transaction_date <= cut)]
+    paid = (t.paid_loss + t.paid_alae).groupby(t.claim_id).sum()
+    first = c.loss_date.min()
+    old = c[(c.close_date <= cut) & c.claim_id.isin(paid.index[paid > 0]) & (c.loss_date < first + pd.Timedelta(days=730))]
+    if old.empty:
+        return None
+    days = float((old.close_date - old.loss_date).dt.days.quantile(share))
+    return period_start(pd.Series([first + pd.Timedelta(days=round(days) + 45)]), 3)[0]  # to the nearest quarter
+
+
+def roll(quarters: pd.DataFrame, window: int = 4) -> pd.DataFrame:
+    """``by_quarter`` totals as frequency, severity and premium over the last ``window`` quarters."""
+    r = quarters.rolling(window).sum().dropna()
     r = r[r.earned_exposure > 0]
     out = pd.DataFrame({
         "quarter_end": r.index + pd.DateOffset(months=3) - pd.Timedelta(days=1),

@@ -16,7 +16,7 @@ from typing import Any, Mapping, Sequence
 
 import pandas as pd
 
-from .aggregate import Cap, LOSSES, claims_as_of, loss_summary, period_start, premium_by_period, rolling_trend
+from .aggregate import Cap, LOSSES, by_quarter, claims_as_of, loss_summary, period_start, premium_by_period, roll
 
 
 def _day(d: Any) -> pd.Timestamp:
@@ -136,7 +136,12 @@ def yearly_trend(prepared: pd.DataFrame, premium: pd.DataFrame, valuation: Any) 
 
 
 def quarterly_trend(quarters: pd.DataFrame, premium: pd.DataFrame, valuation: Any) -> pd.DataFrame:
-    """Rolling four-quarter series. Exposure comes from the same table, or from a quarterly premium table."""
+    """Rolling four-quarter series of ``quarter_totals``."""
+    return roll(quarter_totals(quarters, premium, valuation))
+
+
+def quarter_totals(quarters: pd.DataFrame, premium: pd.DataFrame, valuation: Any) -> pd.DataFrame:
+    """Exposure, premium, claims and losses by quarter. Exposure comes from the same table, or from a quarterly premium table."""
     q = quarters.assign(q=period_start(quarters.period_start, 3)).groupby("q")
     own = [c for c in ("earned_exposure", "earned_premium") if c in quarters and quarters[c].notna().all()]
     if len(own) == 2:
@@ -151,7 +156,44 @@ def quarterly_trend(quarters: pd.DataFrame, premium: pd.DataFrame, valuation: An
     gone = [d for d in every if d not in count.index or d not in e.index]
     if gone:
         raise ValueError(f"the quarterly tables have no quarter starting {gone[0].date()}")
-    return rolling_trend(e.loc[every], count, loss, _day(valuation))
+    return by_quarter(e.loc[every], count, loss, _day(valuation))
+
+
+def first_full_period(prepared: pd.DataFrame, share: float = 0.8) -> pd.Timestamp | None:
+    """``aggregate.first_full_quarter`` for claims known only from triangles that start at their first accident year.
+
+    The triangles show how many of a year's paid claims have closed at each age.
+    """
+    p = prepared[~prepared["cat"]]
+    if "closed_with_pay" not in p or p.closed_with_pay.isna().any() or p.empty:
+        return None
+    t = p.pivot_table(index="origin_start", columns="age", values="closed_with_pay", aggfunc="sum")
+    ages, done = list(t.columns), [1.0]
+    for a, b in zip(ages[::-1][1:], ages[::-1]):  # from the oldest age back
+        both = t[[a, b]].dropna()
+        grew = both[b].sum()
+        done.append(done[-1] * (both[a].sum() / grew if grew > 0 else 1.0))
+    closed = pd.Series(done[::-1], index=ages)
+    x, y = [0.0, *map(float, ages)], [0.0, *closed.cummax()]
+    at = next((x[i] if y[i] == y[i - 1] else x[i - 1] + (share - y[i - 1]) / (y[i] - y[i - 1]) * (x[i] - x[i - 1]) for i in range(1, len(x)) if y[i] >= share), x[-1])
+    # ages count from the start of the accident year; losses happen half a year later on average
+    days = max(at - 6.0, 0.0) * 30.4375
+    return period_start(pd.Series([p.origin_start.min() + pd.Timedelta(days=round(days) + 45)]), 3)[0]
+
+
+def leaves_out_older(quarters: pd.DataFrame, prepared: pd.DataFrame) -> bool:
+    """Whether quarterly closings are only those of the triangles' own accident years, so claims from before are missing."""
+    p = prepared[~prepared["cat"]]
+    first = p.origin_start.min().year
+    if "closed_with_pay" not in p or p.closed_with_pay.isna().any() or quarters.index[0].year > first + 1:
+        return False
+    whole = quarters.claims.groupby(quarters.index.year).agg(["sum", "size"])
+    own = p.closed_with_pay.groupby(p.evaluation_date.dt.year).sum()
+    years = [y for y in (first, first + 1) if y in whole.index and whole.loc[y, "size"] == 4 and y in own.index and (y == first or y - 1 in own.index)]
+    if not years:
+        return False
+    theirs = sum(own[y] - (own[y - 1] if y > first else 0.0) for y in years)
+    return bool(whole["sum"].loc[years].sum() <= 1.02 * theirs)
 
 
 def quarterly_losses(claims: pd.DataFrame, transactions: pd.DataFrame, valuation: Any, quarters: Sequence[Any]) -> pd.DataFrame:

@@ -20,7 +20,9 @@ RULES = {"commission": ExpenseRule(), "other_acquisition": ExpenseRule(fixed=0.5
          "licenses_fees": ExpenseRule(), "excluded_expense": ExpenseRule(include=False), "installment_fee_income": ExpenseRule(include=False)}
 END = date(2025, 12, 31)
 SETTINGS = Settings(COVERAGES, END, date(2026, 7, 1), years=3, loss_cap=100_000.0, expense_rules=RULES)
-CHOICES = [Choice("loss trend/UM", 0.08, "actuary", "same as BI")] + [Choice(f"on-level method/{c}", "parallelogram", "actuary", "to match yearly data") for c in COVERAGES]
+ROLLING = Pick("frequency and severity, 12 points")  # the same from totals as from detail, to the last digit
+CHOICES = [Choice("loss trend/UM", 0.08, "actuary", "same as BI")] + [Choice(f"loss trend/{c}", ROLLING, "actuary", "test") for c in COVERAGES if c != "UM"] + [Choice(f"on-level method/{c}", "parallelogram", "actuary", "to match yearly data") for c in COVERAGES]
+NO_TRENDS = [c for c in CHOICES if c.value != ROLLING]
 
 
 @pytest.fixture(scope="module")
@@ -81,9 +83,9 @@ def test_yearly_tables_alone_are_enough(summed, detail):
     yearly = p.groupby(["coverage", p.period_start.dt.year]).sum(numeric_only=True).reset_index()
     yearly["period_start"] = pd.to_datetime(yearly.period_start.astype(str) + "-01-01")
     tables = {k: v for k, v in summed.items() if k != "quarterly_losses"} | {"premium_summary": yearly}
-    run = FilingRun(SETTINGS, tables, CHOICES).complete()
+    run = FilingRun(SETTINGS, tables, NO_TRENDS).complete()
     t = run["trend/PD"]
-    assert t.label == "frequency and severity, all years" and "all years" in t.frequency and len(t.data) == 5
+    assert t.label == "weighted with the book, separate years" and "all years" in t.frequency and len(t.data) == 5
     # the last point is calendar 2025 both ways
     last = detail["trend/PD"].data.iloc[-1]
     assert t.data.iloc[-1][["frequency", "severity"]].tolist() == pytest.approx(last[["frequency", "severity"]].tolist(), rel=1e-6)
@@ -100,8 +102,9 @@ def test_mixed_detail_and_totals(summed, frames, detail):
         assert r["ultimates/BI"][-1].reported == pytest.approx(detail["ultimates/BI"][-1].reported, abs=0.05)
     assert b["indication/BI"].indicated_change == pytest.approx(detail["indication/BI"].indicated_change, abs=1e-6)
     # detail arriving later starts from detail's own defaults, and keeps what a person chose
+    a = FilingRun(SETTINGS, a.tables, NO_TRENDS)
     grown = a.with_tables(policy_transactions=frames["policy_transactions"])
-    assert grown.choices["loss trend/BI"].value == Pick("frequency and severity, 12 points") and grown.choices["loss trend/UM"].value == 0.08
+    assert grown.choices["loss trend/BI"].value == Pick("weighted with the book, separate quarters") and grown.choices["loss trend/UM"].value == 0.08
 
 
 def test_what_totals_cannot_say_is_refused(summed):
