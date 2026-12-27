@@ -528,6 +528,119 @@ def case_holds_paid(df: pd.DataFrame, tables: Tables, *, months: int = 36, minim
         yield f"case reserves are at least as large as paid losses even {months} months on; does the case column already include paid?", None, float(d.case_loss.sum()), None
 
 
+# ---- the rate history against the premium it should have produced -----------------------
+
+def _renewal_moves(p: pd.DataFrame) -> pd.DataFrame:
+    """How the same risk's price for the same coverage moved from one term to the next, by coverage and pair of months.
+
+    Months count from year 0. Each row adds up every renewal from month ``a`` to month ``b``.
+    """
+    t = p[p.transaction_type.isin(["new", "renewal"]) & (p.written_exposure > 0) & (p.written_premium > 0)]
+    keys = [k for k in ("coverage", "policy_id", "risk_id") if k in t and t[k].notna().any()]
+    codes = [pd.factorize(t[k])[0] for k in keys]
+    day = t.effective_date.to_numpy("datetime64[D]").astype(np.int64)
+    order = np.lexsort((day, *codes[::-1]))
+    codes, day = [k[order] for k in codes], day[order]
+    if len(order) < 2:
+        return pd.DataFrame(columns=["coverage", "a", "b", "n", "move"])
+    same_risk = np.logical_and.reduce([k[1:] == k[:-1] for k in codes])
+    # rows of one risk and one start date (a policy file without risk numbers has several) are one price
+    first = np.flatnonzero(np.r_[True, ~(same_risk & (day[1:] == day[:-1]))])
+    money = np.add.reduceat(t.written_premium.to_numpy(float)[order], first)
+    rate = money / np.add.reduceat(t.written_exposure.to_numpy(float)[order], first)
+    follows = np.logical_and.reduce([k[first][1:] == k[first][:-1] for k in codes])
+    start = pd.DatetimeIndex(day[first].astype("datetime64[D]"))
+    month = (start.year * 12 + start.month - 1).to_numpy()
+    # a price that moved by more than 60% is another car or another deductible, not a rate change
+    keep = follows & (np.abs(np.log(rate[1:] / rate[:-1])) < np.log(1.6)) & (month[1:] > month[:-1])
+    names = t.coverage.to_numpy()[order][first]
+    f = pd.DataFrame({"coverage": names[1:][keep], "a": month[:-1][keep], "b": month[1:][keep], "was": rate[:-1][keep], "now": rate[1:][keep]})
+    g = f.groupby(["coverage", "a", "b"], observed=True).agg(n=("was", "size"), was=("was", "sum"), now=("now", "sum")).reset_index()
+    return g.assign(move=np.log(g.now / g.was))[["coverage", "a", "b", "n", "move"]]
+
+
+def _steps_seen(g: pd.DataFrame, months: Sequence[int]) -> np.ndarray:
+    """The size (in logs) of the price step at each month that best explains the renewals, beside a steady drift."""
+    a, b = g.a.to_numpy(), g.b.to_numpy()
+    x = np.column_stack([(b - a) / 12.0, *((a < m) & (b >= m) for m in months)]).astype(float)
+    w = np.sqrt(g.n.to_numpy(float))
+    return np.linalg.lstsq(x * w[:, None], g.move.to_numpy() * w, rcond=None)[0]
+
+
+@_kind
+def rates_match_renewals(df: pd.DataFrame, tables: Tables, *, tolerance: float = 0.03, pairs: int = 500, spread: float = 4.0, **_: Any):
+    """Each listed rate change should show in what the same risks paid at their next renewal, and nothing else should.
+
+    A change that is missing, has the wrong sign or belongs to other coverages puts past premium
+    at the wrong level. Renewals of the same risk show the real change, because the mix of business
+    cannot move them. Differences under ``tolerance``, or under ``spread`` times the
+    book's own noise, are left alone.
+    """
+    p = tables.get("policy_transactions")
+    if p is None or not {"transaction_type", "effective_date", "written_premium", "written_exposure"} <= set(p):
+        return
+    moves = _renewal_moves(p)
+    named = "coverage" in df and df.coverage.notna().any()
+    when = df.renewal_date.fillna(df.effective_date) if "renewal_date" in df else df.effective_date
+    when = pd.to_datetime(when)  # an empty table may have no types
+    listed = df.assign(month=when.dt.year * 12 + when.dt.month - 1)
+    wrong: dict[int, list[tuple[str, float | None, float]]] = {}  # month -> coverage, listed (None: not at all), seen
+    checked = []
+    for c, g in moves.groupby("coverage"):
+        if g.n.sum() < pairs:
+            continue
+        checked.append(c)
+        mine = listed[(listed.coverage == c) | listed.coverage.isna()] if named else listed
+        said = np.log1p(mine.change.astype(float)).groupby(mine.month).sum()
+        said = said[(said.index > g.a.min()) & (said.index <= g.b.max())]
+        g = g[~g.a.isin(said.index) & ~g.b.isin(said.index)]  # the month of a change holds both rates
+        # a change at the very end has too few renewals behind it to be judged
+        after = {m: int(g.n[(g.a < m) & (g.b >= m)].sum()) for m in said.index}
+        known = [m for m in said.index if after[m] >= pairs / 10]
+        found: list[int] = []
+        if g.n.sum() < pairs:
+            continue
+        w = g.n.to_numpy(float)
+        a, b = g.a.to_numpy(), g.b.to_numpy()
+        offset = sum((said[m] * ((a < m) & (b >= m)) for m in said.index if m not in known), np.zeros(len(g)))
+        g = g.assign(move=g.move - offset)
+        noise = 0.0
+        for _round in range(16):  # what is left after the listed changes: look for a step nobody listed
+            months = [*known, *found]
+            fit = _steps_seen(g, months)
+            left = g.move.to_numpy() - fit[0] * (b - a) / 12.0 - sum((s * ((a < m) & (b >= m)) for m, s in zip(months, fit[1:])), np.zeros(len(g)))
+            size = {}
+            for m in range(int(a.min()) + 3, int(b.max()) + 1):
+                over = (a < m) & (b >= m)
+                if w[over].sum() >= pairs / 10 and w[~over].sum() > 0 and all(abs(m - k) > 2 for k in months):
+                    size[m] = float(np.average(left[over], weights=w[over]) - np.average(left[~over], weights=w[~over]))
+            if not size:
+                break
+            s = pd.Series(size)
+            noise = float((s - s.median()).abs().median() * 1.4826)
+            m = int(s.abs().idxmax())
+            if abs(np.expm1(_steps_seen(g, [*months, m])[-1])) <= tolerance:
+                break  # only now is ``noise`` free of real steps
+            found.append(m)
+        seen = dict(zip([*known, *found], _steps_seen(g, [*known, *found])[1:]))
+        for m, v in seen.items():
+            told = float(np.expm1(said.get(m, 0.0)))
+            if abs(np.expm1(v) - told) > max(tolerance, spread * noise):
+                wrong.setdefault(m, []).append((str(c), told if m in said.index else None, float(np.expm1(v))))
+    # one unlisted change can be placed a month apart in different coverages
+    for m in sorted(wrong):
+        near = m + 1
+        if near in wrong and not (listed.month.isin([m, near])).any():
+            wrong[near] = wrong.pop(m) + wrong[near]
+    for m, rows in sorted(wrong.items()):
+        at = f"{m // 12}-{m % 12 + 1:02d}"
+        rows.sort(key=lambda r: -abs(r[2] - (r[1] or 0.0)))
+        has = (listed.month == m).any()
+        shown = ", ".join(f"{c} {seen:+.1%}" + ("" if not has else " (not listed)" if told is None else f" (listed {told:+.1%})") for c, told, seen in rows[:6])
+        start = "the rate history does not match the premium" if has else "the premium shows a rate change that the rate history does not list"
+        yield f"{start}: around {at} the same risks renewed at {shown}; premium at current rates rests on this", None, None, (at,)
+
+
 # ---- running them ----------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -584,7 +697,7 @@ def run_checks(tables: Mapping[str, pd.DataFrame | Loaded], checks: Sequence[Che
 # columns a kind reads that its settings do not name
 READS = {"expense_level": ("calendar_year", "amount"), "paid_as_total": ("claim_id", "paid_loss"), "far_above": ("claim_id", "paid_loss"),
          "no_reserves": ("case_loss",), "paid_falls": ("origin_start", "evaluation_date", "paid_loss"),
-         "case_holds_paid": ("origin_start", "evaluation_date", "paid_loss", "case_loss")}
+         "case_holds_paid": ("origin_start", "evaluation_date", "paid_loss", "case_loss"), "rates_match_renewals": ("effective_date", "change")}
 
 
 def _needs(c: Check) -> list[str]:
@@ -653,6 +766,7 @@ def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
         Check("repeated summary row", "unique", "loss_summary", settings={"columns": ["origin_start", "evaluation_date", "coverage", "cat"]}),
         Check("repeated premium row", "unique", "premium_summary", settings={"columns": ["period_start", "coverage"]}),
         Check("repeated quarter", "unique", "quarterly_losses", settings={"columns": ["period_start", "coverage"]}),
+        Check("rate history matches renewals", "rates_match_renewals", "rate_changes", "warning"),
         Check("repeated rate change", "unique", "rate_changes", settings={"columns": ["effective_date", "coverage"]}),
     ]
     if as_of is not None:
