@@ -8,6 +8,7 @@ Reads cached cell values only (openpyxl, data_only); macros are not run.
     python scripts/extract_ca_filing.py StdExhTl.xlsm PriorAppRateTl.xlsm > tests/data/ca_filing_csaa.json
 """
 
+import difflib
 import json
 import sys
 
@@ -54,6 +55,14 @@ def headings(ws, row):
     """Coverage name -> its first column."""
     cells = ((ws.cell(row, c).value, c) for c in range(1, ws.max_column + 1))
     return {v: c for v, c in cells if isinstance(v, str) and v.strip()}
+
+
+def column_of(name, found):
+    """The coverage's column, allowing for a typing slip between the two workbooks ("Underininsured")."""
+    close = difflib.get_close_matches(name, list(found), n=1, cutoff=0.95)
+    if not close:
+        raise KeyError(f"{name!r} is not a coverage in the Standard Exhibits Template")
+    return found[close[0]]
 
 
 def fits(ws, rows, start, stop, count):
@@ -106,8 +115,8 @@ def main(standard, prior):
             row = [v for v in (number(calc.cell(results[label], c).value) for c in range(2, 9)) if v is not None]
             return row[-back]
 
-        p, q = prem_at[name], loss_at[name]
-        shapes, selected = triangles(tri, tri_at[name])
+        p, q = column_of(name, prem_at), column_of(name, loss_at)
+        shapes, selected = triangles(tri, column_of(name, tri_at))
         out[name] = {
             "rate": {key: [entered(label, c) for c in range(4, 10)] for key, label in YEARLY.items()},
             "loss_trend": entered("Loss Trend Factor1", 10),

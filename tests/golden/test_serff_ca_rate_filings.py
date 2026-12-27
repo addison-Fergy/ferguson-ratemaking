@@ -1,7 +1,11 @@
-"""Two approved California personal auto rate filings, rebuilt end to end through ``FilingRun``.
+"""Three approved California personal auto rate filings, rebuilt end to end through ``FilingRun``.
 
 * CSAA General (SERFF WSUN-134134042, CDI 24-1171), approved 1/22/2025 at +6.2%.
   Highest permitted change +14.7%. Years end March 31.
+* CSAA Insurance Exchange (SERFF WSUN-134058272, CDI 24-746), approved 8/7/2024
+  at +6.9%. Highest permitted change +20.1% with all three variances it asked
+  for (2A, 7C, 8A), the version tested here. Years end December 31. It is a
+  sister company of CSAA General, so it is not a fully independent third case.
 * Safeway (SERFF PERR-133597619, CDI 23-708), approved 4/12/2024 at +8.6%.
   Highest permitted change +17.8%. Years end September 30.
 
@@ -18,8 +22,9 @@ What the filings need that a run has no place for yet, worked around here:
 * claims closed without payment left out of credibility: the standard is
   scaled so that the run lands on the filed credibility.
 
-Both workbooks trended to a date other than the approved effective date
-(CSAA's to 1/1/2025, Safeway's to 6/1/2023). The tests use the workbooks' dates.
+All three workbooks trended to a date other than the approved effective date
+(CSAA General's to 1/1/2025, the Exchange's to 10/1/2024 although approved for
+8/1/2024, Safeway's to 6/1/2023). The tests use the workbooks' dates.
 """
 
 import json
@@ -51,6 +56,23 @@ FILINGS = {
             "2018-06-25": (-0.043126, 0.242889, 0.01, -0.15, 0.07, 0.106841, 0.245, 0.15),
             "2024-06-01": (0.7, 0.045, -0.3, 0, -0.3, 0.7, 0.6, 0.2),
         },
+    },
+    "csaa_exchange": {
+        "months": 0,
+        "trended_to": "2024-10-01",
+        "effective": "2024-10-01",
+        "prior": "2024-04-04",
+        "term": 12,
+        "terms": {12: 1.0},
+        "overall": 0.200829,
+        "changes": {
+            "2017-01-01": (0, 0.234, -0.187, 0, 0.14, -0.04, 0.07, -0.15),
+            "2018-01-01": (0.02, 0.11, 0.215, 0.25, 0.6, -0.025, 0.05, -0.07),
+            "2023-09-01": (0.092, 0.006, -0.304, -0.194, 0.313, 0.652, 0.164, 0.987),
+            "2024-04-04": (0.132, 0.035, -0.074, 0.161, 0.118, 0.197, 0.065, 0.143),
+        },
+        # its workbook trends 2.2567 years where the engine counts 2.25
+        "tolerance": 0.002,
     },
     "safeway": {
         "months": 3,
@@ -193,15 +215,16 @@ def test_permitted_range_with_the_carriers_selections(runs, name, c):
     # the template counts trend years in days (2.2502 and 2.0024 years, against 2.25 and 2.0 here), hence the tolerance
     got, d = runs[name, c][f"indication/{c}"], FILED[name][c]
     assert got.credibility == pytest.approx(d["credibility"], abs=1e-9)
-    assert got.permitted.maximum == pytest.approx(d["change_at_max"], abs=0.001)
-    assert got.permitted.minimum == pytest.approx(d["change_at_min"], abs=0.001)
+    within = FILINGS[name].get("tolerance", 0.001)
+    assert got.permitted.maximum == pytest.approx(d["change_at_max"], abs=within)
+    assert got.permitted.minimum == pytest.approx(d["change_at_min"], abs=within)
 
 
 @pytest.mark.parametrize("name", FILINGS)
 def test_overall_highest_permitted_change(runs, name):
     weight = {c: d["adjusted_premium"] for c, d in FILED[name].items()}
     overall = sum(w * runs[name, c][f"indication/{c}"].permitted.maximum for c, w in weight.items()) / sum(weight.values())
-    assert overall == pytest.approx(FILINGS[name]["overall"], abs=0.0005)
+    assert overall == pytest.approx(FILINGS[name]["overall"], abs=FILINGS[name].get("tolerance", 0.0005))
 
 
 # ---- what the engine works out from the data ----------------------------------------
