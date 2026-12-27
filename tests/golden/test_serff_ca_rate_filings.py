@@ -18,7 +18,8 @@ selections and checks the permitted range. The rest checks what the engine
 works out by itself from the same data: development averages, fitted trends,
 premium at current rates and the claim count behind credibility.
 
-What the filings need that a run has no place for yet, worked around here:
+These tests isolate one coverage at a time, so they simplify four things. The same
+filings run whole and unsimplified in ``test_serff_ca_native_runs``:
 
 * years that do not end December 31: every date is moved to a December year end;
 * fees added to premium after trend: folded into the current rate level factor;

@@ -11,6 +11,7 @@ from ferguson_ratemaking.catastrophe import Layer, net_cost_of_reinsurance
 from ferguson_ratemaking.exhibits.filing import package
 from ferguson_ratemaking.run.choices import Choice, Decided, Pick
 from ferguson_ratemaking.run.filing import Expenses, FilingRun, Settings, TrendChoice, UltimateYear
+from ferguson_ratemaking.run.results import PremiumSeries
 from ferguson_ratemaking.run.graph import Step, StepFailed
 from ferguson_ratemaking.run.methods import California, ModeledCat, Reinsurance, TargetReturn
 from ferguson_ratemaking.run.store import load_run, replay, save_run
@@ -29,6 +30,7 @@ def from_exhibit(settings, coverage, *, premium, exposures, losses, trend=0.0, c
     fixed = {
         f"premium/{c}": pd.DataFrame({"earned_premium": pd.Series(premium), "earned_exposure": pd.Series(exposures)}),
         f"on-level/{c}": Decided({y: 1.0 for y in years}, "given"),
+        f"premium series/{c}": PremiumSeries(pd.DataFrame(), 4, {"fitted": 0.0}, None, ()),
         f"trend/{c}": TrendChoice(trend, "given", {}, {}, {}, {}, pd.DataFrame()),
         f"ultimates/{c}": tuple(UltimateYear(y, 12, losses[y] / trend_factor(trend, to - y - 0.5), 1.0, 0.0, None, None, losses[y] / trend_factor(trend, to - y - 0.5), claims / len(years)) for y in years),
         f"loads/{c}": {"excess": Decided(0.0, "none"), "catastrophe": Decided(0.0, "none")},
@@ -139,7 +141,11 @@ def test_california_in_the_run(run, tmp_path):
     i = new["indication/PD"]
     assert i.permitted.minimum < i.permitted.maximum == pytest.approx(i.credibility_weighted_change)
     # unallocated expense is inside the efficiency standard, so losses leave it out
-    assert i.exhibit.selected_loss_ratio * (1 + new["expenses/PD"].ulae) == pytest.approx(run["indication/PD"].exhibit.selected_loss_ratio)
+    same = {"development/PD": Pick("volume weighted, all years"), "loss trend/PD": run["trend/PD"].annual, "premium trend/PD": run["premium trend/PD"].annual}
+    alike = new
+    for k, v in same.items():
+        alike = alike.choose(k, v, "test")
+    assert alike["indication/PD"].exhibit.selected_loss_ratio * (1 + new["expenses/PD"].ulae) == pytest.approx(run["indication/PD"].exhibit.selected_loss_ratio)
     assert new.not_permitted == ()
     high = new.choose("filed change/PD", i.permitted.maximum + 0.01, "actuary")
     assert high.not_permitted == ("PD",)
@@ -170,6 +176,14 @@ def test_exhibits_follow_the_method_and_their_formulas_hold(run, changes, tmp_pa
                 assert eval(words.replace("[", "(").replace("]", ")").replace(" x ", " * ")) == pytest.approx(value[r["n"]], abs=1e-9), (c, r["line"])
     folder = save_run(new, tmp_path)
     assert load_run(folder).settings == new.settings and replay(folder).same
+
+
+def test_switching_method_gives_what_starting_with_it_gives(run):
+    run["trend/PD"], run["ultimates/PD"]  # worked out under the first method, and kept
+    switched = run.with_settings(method="california", california={c: Q for c in COVERAGES})
+    fresh = FilingRun(switched.settings, run.tables, list(switched.choices.values()), current_plan=run.current_plan, book=run.book)
+    for step in ("growth/PD", "trend/PD", "premium trend/PD", "ultimates/PD", "indication/PD"):
+        assert switched.output_hashes()[step] == fresh.output_hashes()[step], step
 
 
 def test_trends_are_tested_on_years_that_do_not_overlap(run):

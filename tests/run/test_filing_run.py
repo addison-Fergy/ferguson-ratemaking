@@ -58,7 +58,8 @@ def test_the_indication_can_be_redone_by_hand(run):
     for u in run[f"ultimates/{c}"][-3:]:
         # rates start July 1, 2026 for a year of 12-month policies: average loss date is July 1, 2027
         loss += u.selected * (1 + trend) ** (2027 + 181 / 365 - (u.year + 0.5)) * (1 + exp.ulae)
-        premium += prem.earned_premium[u.year] * level[u.year]
+        # those policies are written on January 1, 2027 on average, and a year's earned premium at its start
+        premium += prem.earned_premium[u.year] * level[u.year] * (1 + run[f"premium trend/{c}"].annual) ** (2026.5 + 181 / 365 - u.year)
     ratio = loss / premium * (1 + i.excess_load) + i.cat_ratio
     assert i.loss_ratio == pytest.approx(ratio, rel=1e-9)
     assert i.indicated_change == pytest.approx((ratio + exp.fixed) / (1 - exp.variable - 0.05) - 1)
