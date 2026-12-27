@@ -49,6 +49,7 @@ class TrendSeries:
     fits: Mapping[str, TrendRegression]  # frequency, severity: fits to quarters (or years) that share nothing; empty when there are too few
     concerns: tuple[str, ...]  # why the data may not support a trend
     error: str = ""  # why there is no series at all
+    quarters: pd.DataFrame | None = None  # the single quarters behind ``data``
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,54 @@ class TrendChoice:
     separate: Mapping[str, TrendRegression] = field(default_factory=dict)  # as in TrendSeries.fits
     range: tuple[float, float] | None = None  # 95% range for the annual trend, from this coverage's own data
     concerns: tuple[str, ...] = ()  # why the data may not support a trend; empty when it does
+    others: tuple[float | None, ...] = ()  # for each concern, the trend it points to instead, where it points to one
+    start: float | None = None  # the engine's own starting trend, whatever was chosen
+
+
+@dataclass(frozen=True)
+class PremiumSeries:
+    """Average premium at current rates, and the yearly growth fitted to it."""
+
+    data: pd.DataFrame  # quarter_end, average_premium: rolling years by quarter, or single years
+    per_year: int
+    options: Mapping[str, float]
+    range: tuple[float, float] | None  # 95% range of the fitted trend
+    concerns: tuple[str, ...]
+    error: str = ""  # why there is no series at all
+
+
+@dataclass(frozen=True)
+class PremiumTrend:
+    annual: float
+    label: str
+    options: Mapping[str, float]
+    data: pd.DataFrame
+    range: tuple[float, float] | None
+    concerns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class GrowthOption:
+    """One trend a state allows, with the premium trend that has to go with it."""
+
+    label: str
+    points: int
+    loss: float  # a year, credibility weighted with the industry where the claims are too few
+    premium: float
+    net: float
+    credibility: float
+    own: float  # the coverage's own loss trend
+
+
+@dataclass(frozen=True)
+class GrowthView:
+    options: tuple[GrowthOption, ...]  # empty where no state rule limits the choice
+    estimate_loss: float  # the engine's own estimates, whether or not a state allows them
+    estimate_premium: float
+    estimate_net: float
+    recommended: str  # name of the loss trend
+    premium: str  # name of the premium trend that goes with it
+    reasons: tuple[str, ...]
 
 
 @dataclass(frozen=True)

@@ -35,6 +35,21 @@ def period_start(dates: pd.Series, months: int, year_begins: int = 1) -> pd.Seri
     return out
 
 
+def year_of(dates: pd.Series, year_begins: int = 1) -> pd.Series:
+    """The year each date belongs to, named for the calendar year it ends in: with ``year_begins`` 10, October 2022 is in 2023."""
+    return dates.dt.year + (dates.dt.month >= year_begins).astype(int) - (1 if year_begins == 1 else 0)
+
+
+def year_start(year: int, year_begins: int = 1) -> pd.Timestamp:
+    """The first day of a year named as ``year_of`` names it."""
+    return pd.Timestamp(int(year) - (year_begins > 1), year_begins, 1)
+
+
+def year_lag(year_begins: int = 1) -> float:
+    """How far such a year starts before January 1 of the year it is named for, in years."""
+    return 0.0 if year_begins == 1 else (13 - year_begins) / 12
+
+
 def _edges(first: pd.Timestamp, last: pd.Timestamp, months: int, year_begins: int) -> list[pd.Timestamp]:
     at = period_start(pd.Series([first]), months, year_begins)[0]
     out = [at]
@@ -257,6 +272,7 @@ def triangle(summary: pd.DataFrame, measure: str | Sequence[str], *, cat: bool |
     ``coverage="BI"``. Origins with nothing reported at an age are 0 there. ``years`` are accident
     years that must have a row even with no claims at all, such as every year with premium; only
     the caller can know of them, because a claim file does not mention a year without claims.
+    A year that does not begin in January is named for the calendar year it ends in.
     """
     s = summary if cat is None or "cat" not in summary else summary[summary["cat"].fillna(False).astype(bool) == cat]
     for k, v in where.items():
@@ -275,7 +291,7 @@ def triangle(summary: pd.DataFrame, measure: str | Sequence[str], *, cat: bool |
     after = evals + pd.Timedelta(days=1)
     starts = pd.DatetimeIndex(sorted(v.index))
     if years and _annual(starts):
-        starts = starts.union(pd.DatetimeIndex([pd.Timestamp(int(y), starts[0].month, 1) for y in years]))
+        starts = starts.union(pd.DatetimeIndex([year_start(y, starts[0].month) for y in years]))
         youngest = (after.year - starts[-1].year) * 12 + after.month - starts[-1].month
         ages = [*range(youngest, ages[0], int(step)), *ages]
     if len(starts) > 1:  # an origin with no claims at all is still a row
@@ -285,7 +301,7 @@ def triangle(summary: pd.DataFrame, measure: str | Sequence[str], *, cat: bool |
     for o in starts:
         oldest = (after.year - o.year) * 12 + after.month - o.month
         have = [a for a in ages if a <= oldest]
-        rows[o.year if _annual(starts) else o.year * 100 + o.month] = tuple(
+        rows[o.year + (o.month > 1) if _annual(starts) else o.year * 100 + o.month] = tuple(
             float(x) if o in v.index and a in v.columns and not np.isnan(x := v.at[o, a]) else 0.0 for a in have)
     return Triangle(tuple(int(a) for a in ages), rows)
 
@@ -358,24 +374,31 @@ def quarter_totals(
         count = done.groupby(period_start(done.close_date, 3)).size()
         new = cl[cl.report_date <= cut]
         reported = new.groupby(period_start(new.report_date, 3)).size()
+        whole = done.claim_id.map(payers).groupby(period_start(done.close_date, 3)).sum()
     elif basis == "accident":
         c = claims_as_of(cl, tx, cut, net_of_recoveries=net_of_recoveries)
         q = period_start(c.loss_date, 3)
         total = c.paid_loss + c.case_loss + ((c.paid_alae + c.case_alae) if include_alae else 0.0)
         loss, count, reported = total.groupby(q).sum(), (total > 0).groupby(q).sum(), None
+        whole = None
     else:
         raise ValueError("basis must be 'calendar' or 'accident'")
-    return by_quarter(e, count, loss, cut, reported)
+    return by_quarter(e, count, loss, cut, reported, whole)
 
 
-def by_quarter(exposure: pd.DataFrame, count: pd.Series, loss: pd.Series, cut: pd.Timestamp, reported: pd.Series | None = None) -> pd.DataFrame:
-    """Totals by first day of the quarter, one row for every finished quarter. ``reported`` adds claims reported, where they are known."""
+def by_quarter(
+    exposure: pd.DataFrame, count: pd.Series, loss: pd.Series, cut: pd.Timestamp, reported: pd.Series | None = None, closed_loss: pd.Series | None = None
+) -> pd.DataFrame:
+    """Totals by first day of the quarter, one row for every finished quarter.
+
+    ``reported`` adds claims reported and ``closed_loss`` everything paid on the claims closed, where they are known."""
     e = exposure[["earned_exposure", "earned_premium"]]
     quarters = pd.date_range(e.index.min(), e.index.max(), freq="QS")
     if quarters[-1] + pd.DateOffset(months=3) > cut + pd.Timedelta(days=1):
         quarters = quarters[:-1]  # an unfinished quarter
     out = e.reindex(quarters).fillna(0.0).assign(claims=count.reindex(quarters).fillna(0.0), loss=loss.reindex(quarters).fillna(0.0))
-    return out if reported is None else out.assign(reported=reported.reindex(quarters).fillna(0.0))
+    more = {"reported": reported, "closed_loss": closed_loss}
+    return out.assign(**{k: v.reindex(quarters).fillna(0.0) for k, v in more.items() if v is not None})
 
 
 def first_full_quarter(claims: pd.DataFrame, transactions: pd.DataFrame, as_of: Any, *, coverage: str, first_exposure: Any, share: float = 0.8) -> pd.Timestamp | None:
@@ -411,4 +434,6 @@ def roll(quarters: pd.DataFrame, window: int = 4) -> pd.DataFrame:
         "pure_premium": r.loss / r.earned_exposure, "average_premium": r.earned_premium / r.earned_exposure})
     if "reported" in r:
         out = out.assign(reported=r.reported, reported_frequency=r.reported / r.earned_exposure)
+    if "closed_loss" in r:
+        out = out.assign(closed_severity=r.closed_loss / r.claims.where(r.claims > 0))
     return out.reset_index(drop=True)

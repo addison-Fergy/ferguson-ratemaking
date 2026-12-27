@@ -9,7 +9,7 @@ from typing import Any, Iterable, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from ..data.aggregate import Cap, loss_summary, first_full_quarter, premium_by_period, quarter_totals, roll, triangle
+from ..data.aggregate import Cap, loss_summary, first_full_quarter, premium_by_period, quarter_totals, roll, triangle, year_lag, year_of, year_start
 from ..data import summary as totals
 from ..data.checks import Report, run_checks, standard_checks
 from ..development import (
@@ -25,8 +25,9 @@ from ..reserving import benktander_ultimate, cape_cod, fit_tail
 from ..timeutil import year_fraction
 from ..trend import exponential_fit, trend_factor
 from ..trend_tests import TrendRegression, credibility_weighted_trend, t_critical, trend_regression
+from . import growth
 from .choices import Decided, Pick, decide
-from .results import Development, TrendChoice, TrendSeries, UltimateYear
+from .results import Development, GrowthView, PremiumSeries, PremiumTrend, TrendChoice, TrendSeries, UltimateYear
 from .settings import RUN_TABLES, Sources
 
 ULTIMATE_METHODS = ("chain ladder", "bornhuetter-ferguson", "benktander", "cape cod")
@@ -35,7 +36,7 @@ LOSS_BASES = {"incurred": ("incurred_loss", "incurred_alae"), "paid": ("paid_los
 
 def _checks(g: Mapping[str, Any]) -> Report:
     tables = {k: g[k] for k in RUN_TABLES if k in g}
-    base = run_checks(tables, (*standard_checks(g["settings.valuation"]), *g["extra checks"]))
+    base = run_checks(tables, (*standard_checks(g["settings.valuation"], g["settings.year_begins"]), *g["extra checks"]))
     return replace(base, exceptions=tuple(g["loading exceptions"]) + base.exceptions)
 
 
@@ -58,9 +59,10 @@ def _for(frame: pd.DataFrame, coverage: str) -> pd.DataFrame:
 
 def _premium(c: str):
     def step(g: Mapping[str, Any]) -> pd.DataFrame:
-        f = premium_by_period(_for(g["policy_transactions"], c), g["settings.valuation"])
+        begins = g["settings.year_begins"]
+        f = premium_by_period(_for(g["policy_transactions"], c), g["settings.valuation"], year_begins=begins)
         return (
-            f.assign(year=f.period_start.dt.year)
+            f.assign(year=year_of(f.period_start, begins))
             .drop(columns=["period_start", "coverage"])
             .set_index("year", drop=False)
         )
@@ -71,7 +73,7 @@ def _premium(c: str):
 def _premium_totals(c: str):
     def step(g: Mapping[str, Any]) -> pd.DataFrame:
         return totals.premium_years(
-            totals.one_coverage(g["premium_summary"], c, "premium summary"), g["settings.valuation"]
+            totals.one_coverage(g["premium_summary"], c, "premium summary"), g["settings.valuation"], g["settings.year_begins"]
         )
 
     return step
@@ -80,7 +82,7 @@ def _premium_totals(c: str):
 def _loss_totals(c: str):
     def step(g: Mapping[str, Any]) -> pd.DataFrame:
         s = totals.losses(
-            totals.one_coverage(g["loss_summary"], c, "loss summary"), g["settings.valuation"], g["settings.loss_cap"]
+            totals.one_coverage(g["loss_summary"], c, "loss summary"), g["settings.valuation"], g["settings.loss_cap"], g["settings.year_begins"]
         )
         if "reported" not in s or s.reported.isna().any():
             raise ValueError("the loss summary needs reported claim counts; credibility rests on them")
@@ -98,6 +100,7 @@ def _losses(c: str):
             g["claim_transactions"][g["claim_transactions"].claim_id.isin(cl.claim_id)],
             g["settings.valuation"],
             cap=None if cap is None else Cap(cap),
+            year_begins=g["settings.year_begins"],
         )
 
     return step
@@ -165,29 +168,34 @@ def _on_level(c: str):
 
     def step(g: Mapping[str, Any]) -> Decided:
         t = _for(g["policy_transactions"], c)
-        r = _changes(g, c)
-        began = t.term_effective_date if "term_effective_date" in t else t.effective_date
-        factor = np.ones(len(t))
-        renewal = r.renewal_date.fillna(r.effective_date) if "renewal_date" in r else r.effective_date
-        is_new = (began == began.groupby(t.policy_id).transform("min")).to_numpy()
-        for new_from, renew_from, change in zip(r.effective_date, renewal, r.change):
-            before = np.where(is_new, began < new_from, began < renew_from)
-            factor *= np.where(before, 1.0 + change, 1.0)
+        r, begins = _changes(g, c), g["settings.year_begins"]
         level = (
-            premium_by_period(t.assign(written_premium=t.written_premium * factor), g["settings.valuation"])
-            .assign(year=lambda d: d.period_start.dt.year)
+            premium_by_period(t.assign(written_premium=t.written_premium * _by_policy(t, r)), g["settings.valuation"], year_begins=begins)
+            .assign(year=lambda d: year_of(d.period_start, begins))
             .set_index("year")
             .earned_premium
         )
         earned = g[f"premium/{c}"].earned_premium
         by_policy = {int(y): float(level[y] / earned[y]) if earned[y] else 1.0 for y in earned.index}
-        by_area = _parallelogram(term_mix(t), r, list(by_policy))
+        by_area = _parallelogram(term_mix(t), r, _years(by_policy, begins))
         choice = g[f"choice.on-level method/{c}"]
         return decide(
             Pick(choice) if isinstance(choice, str) else choice, {"by policy": by_policy, "parallelogram": by_area}
         )
 
     return step
+
+
+def _by_policy(t: pd.DataFrame, r: pd.DataFrame) -> np.ndarray:
+    """For each transaction, every rate change made after its term began."""
+    began = t.term_effective_date if "term_effective_date" in t else t.effective_date
+    factor = np.ones(len(t))
+    renewal = r.renewal_date.fillna(r.effective_date) if "renewal_date" in r else r.effective_date
+    is_new = (began == began.groupby(t.policy_id).transform("min")).to_numpy()
+    for new_from, renew_from, change in zip(r.effective_date, renewal, r.change):
+        before = np.where(is_new, began < new_from, began < renew_from)
+        factor *= np.where(before, 1.0 + change, 1.0)
+    return factor
 
 
 def _changes(g: Mapping[str, Any], c: str) -> pd.DataFrame:
@@ -204,14 +212,7 @@ def _on_level_totals(c: str):
 
     def step(g: Mapping[str, Any]) -> Decided:
         prem = g[f"premium/{c}"]
-        mix = g["settings.past_terms"] or {g["settings.term_months"]: 1.0}
-        if abs(sum(mix.values()) - 1) > 1e-6 or min(mix.values()) < 0:
-            raise ValueError("the shares of past policy lengths must add to 1")
-        options = {
-            "parallelogram": _parallelogram(
-                pd.Series(dict(mix), dtype=float), _changes(g, c), [int(y) for y in prem.index]
-            )
-        }
+        options = {"parallelogram": _parallelogram(_past_terms(g), _changes(g, c), _years(prem.index, g["settings.year_begins"]))}
         if "on_level_premium" in prem:
             options["carrier's own"] = {
                 int(y): float(a / b) if b else 1.0
@@ -233,23 +234,84 @@ def term_mix(t: pd.DataFrame) -> pd.Series:
     return share[share > 0.01 * share.sum()] / share[share > 0.01 * share.sum()].sum()
 
 
-def _parallelogram(share: pd.Series, r: pd.DataFrame, years: Iterable[int]) -> dict[int, float]:
-    """Each policy length on its own, weighted by its premium."""
+def _past_terms(g: Mapping[str, Any]) -> pd.Series:
+    mix = g["settings.past_terms"] or {g["settings.term_months"]: 1.0}
+    if abs(sum(mix.values()) - 1) > 1e-6 or min(mix.values()) < 0:
+        raise ValueError("the shares of past policy lengths must add to 1")
+    return pd.Series(dict(mix), dtype=float)
+
+
+def _years(years: Iterable[int], begins: int) -> dict[int, tuple[float, float]]:
+    """Each year's first and last moment, in decimal years."""
+    return {int(y): (y - year_lag(begins), y + 1 - year_lag(begins)) for y in years}
+
+
+def _parallelogram(share: pd.Series, r: pd.DataFrame, periods: Mapping[Any, tuple[float, float]]) -> dict[Any, float]:
+    """Each policy length on its own, weighted by its premium. ``periods``: name -> start and end in decimal years."""
     from ..onlevel import RateChange, parallelogram_onlevel_factor
 
     changes = [RateChange(year_fraction(d.date()), float(x)) for d, x in zip(r.effective_date, r.change)]
     out = {}
-    for y in years:
+    for y, (start, end) in periods.items():
         # weights are at historical rates, so average the inverse factors
         out[y] = 1 / sum(
-            w / (parallelogram_onlevel_factor(changes, float(y), float(y + 1), m / 12).factor if changes else 1.0)
+            w / (parallelogram_onlevel_factor(changes, float(start), float(end), m / 12).factor if changes else 1.0)
             for m, w in share.items()
         )
     return out
 
 
-LONGEST = 8  # years of history behind the default trend
-SHORTEST = {4: 12, 1: 3}  # points it needs, by points a year
+def _premium_series(c: str, sources: Sources):
+    """Average premium at current rates by quarter where the tables have quarters, otherwise by year."""
+
+    def step(g: Mapping[str, Any]) -> PremiumSeries:
+        try:
+            return own(g)
+        except ValueError as e:  # said again if the trend turns out to need it; an entered trend does not
+            return PremiumSeries(pd.DataFrame(columns=["quarter_end", "average_premium"]), 4, {"none": 0.0}, None, (), str(e))
+
+    def own(g: Mapping[str, Any]) -> PremiumSeries:
+        valuation, begins = g["settings.valuation"], g["settings.year_begins"]
+        if sources.premium == "detail":
+            t, r = _for(g["policy_transactions"], c), _changes(g, c)
+            if g[f"on-level/{c}"].label != "parallelogram":
+                return growth.premium_series(growth.leveled_detail(t, _by_policy(t, r), valuation), 4)
+            q = growth.leveled_detail(t, np.ones(len(t)), valuation)
+            return growth.premium_series(q.assign(earned_premium=q.earned_premium * pd.Series(_parallelogram(term_mix(t), r, _spans(q.index, 3)))), 4)
+        p = totals.one_coverage(g["premium_summary"], c, "premium summary")
+        own = g[f"on-level/{c}"].label == "carrier's own"
+        if growth.is_quarterly(p):
+            q = p.groupby("period_start")[["earned_exposure", "earned_premium", *(("on_level_premium",) if own else ())]].sum()
+            months = 3
+        else:
+            q = g[f"premium/{c}"]
+            q = q.set_axis([year_start(y, begins) for y in q.index])
+            months = 12
+        if "earned_exposure" not in q:
+            raise ValueError("a premium trend needs earned exposures beside earned premium")
+        level = q.on_level_premium if own else q.earned_premium * pd.Series(_parallelogram(_past_terms(g), _changes(g, c), _spans(q.index, months)))
+        q = growth.finished(q[["earned_exposure"]].assign(earned_premium=level), valuation, months)
+        return growth.premium_series(q, 12 // months)
+
+    return step
+
+
+def _spans(starts: Iterable[pd.Timestamp], months: int) -> dict[pd.Timestamp, tuple[float, float]]:
+    return {d: (d.year + (d.month - 1) / 12, d.year + (d.month - 1 + months) / 12) for d in starts}
+
+
+def _premium_trend(c: str, tied: bool = False):
+    """``tied``: the state wants the same number of points as the loss trend."""
+
+    def step(g: Mapping[str, Any]) -> PremiumTrend:
+        s: PremiumSeries = g[f"premium series/{c}"]
+        d = growth.premium_trend(s, g[f"choice.premium trend/{c}"], g[f"trend/{c}"] if tied else None)
+        return PremiumTrend(float(d.value), d.label, s.options, s.data, s.range, s.concerns)
+
+    return step
+
+
+LONGEST, SHORTEST = growth.LONGEST, growth.SHORTEST
 WIDEST = 0.03  # a 95% range more than this many points a year either side is a weak trend
 APART = 0.03  # how far coverages' true yearly trends usually lie from each other
 KEEP = {"frequency and severity": 1.0, "half of frequency, and severity": 0.5, "a quarter of frequency, and severity": 0.25, "severity only": 0.0}
@@ -280,9 +342,9 @@ def _own_series(c: str, sources: Sources, g: Mapping[str, Any]) -> TrendSeries:
             _for(g["policy_transactions"], c), g["claims"], g["claim_transactions"], valuation, coverage=c
         )
     elif not sources.quarterly:
-        years = totals.yearly_trend(g[f"losses/{c}"], g[f"premium/{c}"], valuation)
+        years = totals.yearly_trend(g[f"losses/{c}"], g[f"premium/{c}"], valuation, g["settings.year_begins"])
         points = years.rename(columns={"exposure": "earned_exposure"}).set_index("quarter_end")
-        points.index = pd.DatetimeIndex([pd.Timestamp(d.year, 1, 1) for d in points.index])
+        points.index = pd.DatetimeIndex([d + pd.Timedelta(days=1) - pd.DateOffset(years=1) for d in points.index])
         begins = totals.first_full_period(g[f"losses/{c}"])  # the diagonals hold no accident year before the first
         return TrendSeries(years, 1, *_separate(points, 1, begins))
     else:
@@ -306,9 +368,9 @@ def _own_series(c: str, sources: Sources, g: Mapping[str, Any]) -> TrendSeries:
         begins = first_full_quarter(
             g["claims"], g["claim_transactions"], valuation, coverage=c, first_exposure=q.index[0]
         )
-    elif len(q) and totals.leaves_out_older(q, g[f"losses/{c}"]):
+    elif len(q) and totals.leaves_out_older(q, g[f"losses/{c}"], g["settings.year_begins"]):
         begins = totals.first_full_period(g[f"losses/{c}"])
-    return TrendSeries(roll(q), 4, *_separate(q, 4, begins))
+    return TrendSeries(roll(q), 4, *_separate(q, 4, begins), quarters=q)
 
 
 def _separate(
@@ -411,8 +473,8 @@ def _with_the_industry(mine: TrendSeries, industry: TrendSeries) -> float:
     return math.expm1(credibility_weighted_trend(own, outside, APART**2 / (APART**2 + error**2)))
 
 
-def _unsettled(start: float, recent: Mapping[str, float], industry: TrendSeries | None) -> tuple[str, ...]:
-    """Where other readings of the history sit far from the default. A steady but wrong trend shows only here.
+def _unsettled(start: float, recent: Mapping[str, float], industry: TrendSeries | None) -> tuple[tuple[str, float], ...]:
+    """Where other readings of the history sit far from the default, and the trend each gives. A steady but wrong trend shows only here.
 
     Neither side is known to be right: after a one-time change the last three years mislead as often as they help.
     """
@@ -420,26 +482,48 @@ def _unsettled(start: float, recent: Mapping[str, float], industry: TrendSeries 
     if recent:
         k, far = max(recent.items(), key=lambda x: abs(x[1] - start))
         if abs(far - start) > RECENT:
-            out.append(f"the engine starts from {start:+.1%} a year, but {k} give {far:+.1%}; it may be too {'low' if far > start else 'high'}")
+            out.append((f"the engine starts from {start:+.1%} a year, but {k} give {far:+.1%}; it may be too {'low' if far > start else 'high'}", far))
     if industry is not None:
         theirs = math.expm1(_own(industry.fits, 4)[0])
         if abs(theirs - start) > RECENT:
-            out.append(f"the engine starts from {start:+.1%} a year, but industry data gives {theirs:+.1%}")
+            out.append((f"the engine starts from {start:+.1%} a year, but industry data gives {theirs:+.1%}", theirs))
     return tuple(out)
 
 
-def _trend(c: str, coverages: Sequence[str], has_industry: bool = False):
-    def step(g: Mapping[str, Any]) -> TrendChoice:
+def _growth(c: str, coverages: Sequence[str], has_industry: bool, rule: growth.WindowRule | None):
+    """The trends the state allows, and the engine's recommendation. None when no trend can be fitted at all."""
+
+    def step(g: Mapping[str, Any]) -> GrowthView | None:
         series = {k: g[f"trend series/{k}"] for k in coverages}
-        mine, choice = series[c], g[f"choice.loss trend/{c}"]
-        if mine.error and isinstance(choice, Pick) and choice.label != "none":
-            raise ValueError(mine.error)
-        return _fit_trend(mine, choice, _with_the_book(c, series), g[f"industry trend/{c}"] if has_industry else None)
+        mine, industry = series[c], g[f"industry trend/{c}"] if has_industry else None
+        start = _with_the_book(c, series) if industry is None else _with_the_industry(mine, industry)
+        if start is None or mine.error:
+            return None
+        label = f"{WEIGHTED if industry is None else INDUSTRY}, separate {'quarters' if mine.per_year == 4 else 'years'}"
+        windows = {} if rule is None else growth.window_options(mine, industry, rule)
+        return growth.growth_view(start, label, g[f"premium series/{c}"], windows, has_industry, rule)
 
     return step
 
 
-def _fit_trend(series: TrendSeries, choice: Any, weighted: float | None, industry: TrendSeries | None = None) -> TrendChoice:
+def _trend(c: str, coverages: Sequence[str], has_industry: bool = False, rule: growth.WindowRule | None = None):
+    def step(g: Mapping[str, Any]) -> TrendChoice:
+        series = {k: g[f"trend series/{k}"] for k in coverages}
+        mine, choice, view = series[c], g[f"choice.loss trend/{c}"], g[f"growth/{c}"]
+        if mine.error and isinstance(choice, Pick) and choice.label != "none":
+            raise ValueError(mine.error)
+        if choice == Pick(growth.RECOMMENDED):
+            if view is None:
+                raise ValueError("there are too few claims to fit a loss trend; enter one with a reason")
+            choice = Pick(view.recommended)
+        return _fit_trend(mine, choice, _with_the_book(c, series), g[f"industry trend/{c}"] if has_industry else None, view if rule else None)
+
+    return step
+
+
+def _fit_trend(
+    series: TrendSeries, choice: Any, weighted: float | None, industry: TrendSeries | None = None, view: GrowthView | None = None
+) -> TrendChoice:
     q, per_year = series.data, series.per_year
     empty = np.flatnonzero(~((q.claims > 0) & (q.loss > 0)).to_numpy())
     usable = q.iloc[
@@ -447,7 +531,7 @@ def _fit_trend(series: TrendSeries, choice: Any, weighted: float | None, industr
     ]  # points must be evenly spaced, so start after the last empty window
     f, s, p, fit = {}, {}, {}, {}
     sizes = (
-        [(f"{n} points", n) for n in (6, 8, 12, 16, 20)]
+        [(f"{n} points", n) for n in (6, 8, 12, 16, 20, 24)]
         if per_year == 4
         else [*((f"last {n} years", n) for n in (3, 5) if n < len(usable)), ("all years", len(usable))]
     )
@@ -469,6 +553,12 @@ def _fit_trend(series: TrendSeries, choice: Any, weighted: float | None, industr
         if known:
             new = exponential_fit(usable.reported_frequency.tolist(), per_year, n).annual_change
             options[f"reported frequency and severity, {k}"] = (1 + new) * (1 + s[k]) - 1
+        if "closed_severity" in usable:
+            whole = exponential_fit(usable.closed_severity.tolist(), per_year, n).annual_change if (usable.closed_severity.iloc[-n:] > 0).all() else None
+            if whole is not None:
+                options[f"frequency and closed severity, {k}"] = (1 + f[k]) * (1 + whole) - 1
+                if known:
+                    options[f"reported frequency and closed severity, {k}"] = (1 + new) * (1 + whole) - 1
         options[f"pure premium, {k}"] = p[k]
     for name, label in (("paid claims", "frequency and severity"), ("reported claims", "reported frequency and severity")):
         if f"{label}, {lately}" in options:
@@ -487,19 +577,39 @@ def _fit_trend(series: TrendSeries, choice: Any, weighted: float | None, industr
     if industry is not None:
         start = options[f"{INDUSTRY}, {k}"] = _with_the_industry(series, industry)
         options["industry alone"] = math.expm1(_own(industry.fits, 4)[0])
-    concerns = series.concerns + (_unsettled(start, recent, industry) if start is not None else ())
+    if view is not None:  # what the state allows, with the credibility it gives
+        options |= {o.label: o.loss for o in view.options}
+        start = options[view.recommended]
+    noise = [None] * len(series.concerns)
+    if span is not None and start is not None and (span[1] - span[0]) / 2 > WIDEST:
+        noise[0] = max(span, key=lambda x: abs(x - start))  # type: ignore[call-overload]
+        z = next((o.credibility for o in view.options if o.label == view.recommended), None) if view is not None else None
+        if z is not None:  # the state's rule already gives the rest of the weight to the industry
+            noise[0] = start + z * (noise[0] - start)
+    others = [*zip(series.concerns, noise), *(_unsettled(start, recent, industry) if start is not None else ())]
     d = decide(choice, options)
-    return TrendChoice(float(d.value), d.label, f, s, p, fit, q, options, series.fits, span, concerns)
+    return TrendChoice(
+        float(d.value), d.label, f, s, p, fit, q, options, series.fits, span, tuple(m for m, _ in others), tuple(x for _, x in others), start
+    )
 
 
-def _ultimates(c: str):
+def _counted(s: pd.DataFrame, without_zero: bool) -> pd.DataFrame:
+    """Claims for credibility: every claim reported, or only those not closed without payment."""
+    if without_zero and "closed" in s and "closed_with_pay" in s and s[["closed", "closed_with_pay"]].notna().all().all():
+        return s.assign(_count=s.reported - (s.closed - s.closed_with_pay))
+    return s.assign(_count=s.reported)
+
+
+def _ultimates(c: str, without_zero: bool = False):
+    """``without_zero``: California leaves claims closed without payment out of the count behind credibility."""
+
     def step(g: Mapping[str, Any]) -> tuple[UltimateYear, ...]:
         dev: Development = g[f"development/{c}"]
         method, elr = g[f"choice.ultimate method/{c}"], g[f"choice.expected loss ratio/{c}"]
         if method not in ULTIMATE_METHODS:
             raise ValueError(f"unknown ultimate method '{method}'")
         prem, level, trend = g[f"premium/{c}"], g[f"on-level/{c}"].value, g[f"trend/{c}"].annual
-        counts = triangle(g[f"losses/{c}"], "reported", years=dev.triangle.origins)
+        counts = triangle(_counted(g[f"losses/{c}"], without_zero), "_count", years=dev.triangle.origins)
         rows = []
         for y in dev.triangle.origins:
             age, reported = dev.triangle.latest(y)

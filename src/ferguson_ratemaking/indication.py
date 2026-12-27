@@ -20,10 +20,11 @@ class ExperienceYear:
     loss_development_factor: float
     loss_trend_factor: float
     ulae_factor: float
+    fees: float = 0.0  # fees that count as premium, added as they are
 
     @property
     def projected_premium(self) -> float:
-        return self.earned_premium * self.current_rate_level_factor * self.premium_trend_factor
+        return self.earned_premium * self.current_rate_level_factor * self.premium_trend_factor + self.fees
 
     @property
     def projected_loss_and_lae(self) -> float:

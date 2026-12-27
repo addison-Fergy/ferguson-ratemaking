@@ -16,7 +16,7 @@ from typing import Any, Mapping, Sequence
 
 import pandas as pd
 
-from .aggregate import Cap, LOSSES, by_quarter, claims_as_of, loss_summary, period_start, premium_by_period, roll
+from .aggregate import Cap, LOSSES, by_quarter, claims_as_of, loss_summary, period_start, premium_by_period, roll, year_of, year_start
 
 
 def _day(d: Any) -> pd.Timestamp:
@@ -35,8 +35,10 @@ def one_coverage(table: pd.DataFrame, coverage: str, what: str) -> pd.DataFrame:
     return out
 
 
-def premium_years(summary: pd.DataFrame, valuation: Any) -> pd.DataFrame:
-    """Yearly totals from yearly, quarterly or monthly rows, indexed by year. Every year between the first and last must be there."""
+def premium_years(summary: pd.DataFrame, valuation: Any, year_begins: int = 1) -> pd.DataFrame:
+    """Yearly totals from yearly, quarterly or monthly rows, indexed by year. Every year between the first and last must be there.
+
+    Rows may start part way through the first year, as a 27-quarter exhibit does: that year is left out."""
     s = summary[summary.period_start <= _day(valuation)]
     money = [c for c in ("written_premium", "written_exposure", "earned_premium", "earned_exposure", "on_level_premium") if c in s and s[c].notna().any()]
     for c in money:
@@ -44,11 +46,18 @@ def premium_years(summary: pd.DataFrame, valuation: Any) -> pd.DataFrame:
             raise ValueError(f"{int(s[c].isna().sum())} rows of the premium summary have no {c}")
     if s.empty:
         raise ValueError("the premium summary has nothing before the valuation date")
-    out = s.groupby(s.period_start.dt.year)[money].sum()
+    named = year_of(s.period_start, year_begins)
+    out = s.groupby(named)[money].sum()
     gone = sorted(set(range(int(out.index.min()), int(out.index.max()) + 1)) - set(out.index))
     if gone:
         raise ValueError(f"the premium summary has no {', '.join(map(str, gone))}")
-    rows = s.groupby(s.period_start.dt.year).period_start.nunique()
+    rows = s.groupby(named).period_start.nunique()
+    if rows.max() == 1 and year_begins != 1 and set(s.period_start.dt.month) != {year_begins}:
+        raise ValueError(
+            f"premium is by year from {s.period_start.min():%B}, but losses are by year from {year_start(2000, year_begins):%B}; send premium by quarter"
+        )
+    if len(rows) > 1 and rows.iloc[0] < rows.max() and s.period_start.min() > year_start(rows.index[0], year_begins):
+        rows, out = rows.iloc[1:], out.iloc[1:]  # the rows begin part way through this year
     short = [str(y) for y in rows.index[:-1] if rows[y] < rows.max()]
     if short:
         raise ValueError(f"the premium summary has only part of {', '.join(short)}")
@@ -56,7 +65,7 @@ def premium_years(summary: pd.DataFrame, valuation: Any) -> pd.DataFrame:
     return out.assign(year=out.index)
 
 
-def losses(summary: pd.DataFrame, valuation: Any, cap: float | None = None) -> pd.DataFrame:
+def losses(summary: pd.DataFrame, valuation: Any, cap: float | None = None, year_begins: int = 1) -> pd.DataFrame:
     """Losses by accident year and valuation, a year apart back from ``valuation``.
 
     A missing valuation would read as zero losses, so it is refused.
@@ -85,8 +94,8 @@ def losses(summary: pd.DataFrame, valuation: Any, cap: float | None = None) -> p
         have, need = set(plain.evaluation_date[plain.origin_start == o]), {x for x in dates if x > o}
         begun = [x for x in need if have and x >= min(have)]  # none reported yet is a true zero; a hole after that is not
         if set(begun) - have:
-            raise ValueError(f"accident year {pd.Timestamp(o).year} has no losses at {min(set(begun) - have).date()} but has some before it")
-    s["origin_start"] = period_start(s.origin_start, 12)
+            raise ValueError(f"accident year {year_of(pd.Series([pd.Timestamp(o)]), year_begins)[0]} has no losses at {min(set(begun) - have).date()} but has some before it")
+    s["origin_start"] = period_start(s.origin_start, 12, year_begins)
     s["incurred_loss"], s["incurred_alae"] = s.paid_loss + s.case_loss, s.paid_alae + s.case_alae
     add = [c for c in (*LOSSES, "incurred_loss", "incurred_alae", "paid_excess", "incurred_excess", "reported", "closed", "closed_with_pay") if c in s]
     if cap is None and "incurred_excess" in s:  # nothing is to be held out, so put it back
@@ -102,37 +111,37 @@ def losses(summary: pd.DataFrame, valuation: Any, cap: float | None = None) -> p
     return out
 
 
-def calendar_change(prepared: pd.DataFrame, columns: Sequence[str], valuation: Any) -> pd.Series:
+def calendar_change(prepared: pd.DataFrame, columns: Sequence[str], valuation: Any, year_begins: int = 1) -> pd.Series:
     """What the columns' running totals grew by in each calendar year, from one diagonal to the next.
 
     Only years whose opening diagonal is known, or which nothing came before.
     """
-    if (_day(valuation).month, _day(valuation).day) != (12, 31):
-        raise ValueError("calendar year payments can only be read from year-end valuations")
+    if (_day(valuation) + pd.Timedelta(days=1)).month != year_begins:
+        raise ValueError("payments by year can only be read from year-end valuations")
     at = prepared[list(columns)].sum(axis=1).groupby(prepared.evaluation_date.dt.year).sum().sort_index()
     grew = at.diff()
     first = at.index[0]
-    if prepared.origin_start.min().year == first:
+    if year_of(prepared.origin_start, year_begins).min() == first:
         grew[first] = at[first]
     return grew.dropna()
 
 
-def calendar_paid(prepared: pd.DataFrame, valuation: Any) -> pd.Series:
-    return calendar_change(prepared, [c for c in ("paid_loss", "paid_alae", "paid_excess") if c in prepared], valuation)
+def calendar_paid(prepared: pd.DataFrame, valuation: Any, year_begins: int = 1) -> pd.Series:
+    return calendar_change(prepared, [c for c in ("paid_loss", "paid_alae", "paid_excess") if c in prepared], valuation, year_begins)
 
 
-def yearly_trend(prepared: pd.DataFrame, premium: pd.DataFrame, valuation: Any) -> pd.DataFrame:
+def yearly_trend(prepared: pd.DataFrame, premium: pd.DataFrame, valuation: Any, year_begins: int = 1) -> pd.DataFrame:
     """Calendar year frequency, severity and pure premium, one point a year, without catastrophes."""
     if "closed_with_pay" not in prepared or prepared.closed_with_pay.isna().any():
         raise ValueError("a loss trend needs claims closed with payment, by quarter or in the loss triangles; or enter a trend")
     p = prepared[~prepared["cat"]]
-    f = pd.DataFrame({"claims": calendar_change(p, ["closed_with_pay"], valuation), "loss": calendar_paid(p, valuation)})
+    f = pd.DataFrame({"claims": calendar_change(p, ["closed_with_pay"], valuation, year_begins), "loss": calendar_paid(p, valuation, year_begins)})
     if "reported" in p and p.reported.notna().all():
-        f["reported"] = calendar_change(p, ["reported"], valuation)
+        f["reported"] = calendar_change(p, ["reported"], valuation, year_begins)
     f = f.join(premium[["earned_exposure", "earned_premium"]], how="inner")
     f = f[f.earned_exposure > 0]
     out = pd.DataFrame({
-        "quarter_end": pd.to_datetime([f"{y}-12-31" for y in f.index]), "exposure": f.earned_exposure, "claims": f.claims, "loss": f.loss,
+        "quarter_end": [year_start(y + 1, year_begins) - pd.Timedelta(days=1) for y in f.index], "exposure": f.earned_exposure, "claims": f.claims, "loss": f.loss,
         "frequency": f.claims / f.earned_exposure, "severity": f.loss / f.claims.where(f.claims > 0),
         "pure_premium": f.loss / f.earned_exposure, "average_premium": f.earned_premium / f.earned_exposure})
     if "reported" in f:
@@ -152,8 +161,8 @@ def quarter_totals(quarters: pd.DataFrame, premium: pd.DataFrame, valuation: Any
     if len(own) == 2:
         e = q[own].sum()
     else:
-        starts = premium.period_start
-        if not (starts.dt.month.isin([1, 4, 7, 10]) & (starts.dt.day == 1)).all() or starts.groupby(starts.dt.year).nunique().iloc[:-1].lt(4).any():
+        starts = pd.DatetimeIndex(premium.period_start.unique()).sort_values()  # the first year may be partial, as in a 27 quarter exhibit
+        if not len(starts) or not starts.equals(pd.date_range(starts[0], periods=len(starts), freq="QS")):
             raise ValueError("quarterly losses need exposure and premium by quarter as well")
         e = premium.groupby("period_start")[["earned_exposure", "earned_premium"]].sum()
     count, loss = q.claims.sum(), q.loss.sum()
@@ -162,7 +171,8 @@ def quarter_totals(quarters: pd.DataFrame, premium: pd.DataFrame, valuation: Any
     gone = [d for d in every if d not in count.index or d not in e.index]
     if gone:
         raise ValueError(f"the quarterly tables have no quarter starting {gone[0].date()}")
-    return by_quarter(e.loc[every], count, loss, _day(valuation), reported)
+    closed = q.closed_loss.sum() if "closed_loss" in quarters and quarters.closed_loss.notna().all() else None
+    return by_quarter(e.loc[every], count, loss, _day(valuation), reported, closed)
 
 
 def first_full_period(prepared: pd.DataFrame, share: float = 0.8) -> pd.Timestamp | None:
@@ -187,13 +197,14 @@ def first_full_period(prepared: pd.DataFrame, share: float = 0.8) -> pd.Timestam
     return period_start(pd.Series([p.origin_start.min() + pd.Timedelta(days=round(days) + 45)]), 3)[0]
 
 
-def leaves_out_older(quarters: pd.DataFrame, prepared: pd.DataFrame) -> bool:
+def leaves_out_older(quarters: pd.DataFrame, prepared: pd.DataFrame, year_begins: int = 1) -> bool:
     """Whether quarterly closings are only those of the triangles' own accident years, so claims from before are missing."""
     p = prepared[~prepared["cat"]]
-    first = p.origin_start.min().year
-    if "closed_with_pay" not in p or p.closed_with_pay.isna().any() or quarters.index[0].year > first + 1:
+    first = int(year_of(p.origin_start, year_begins).min())
+    of = year_of(quarters.index.to_series(), year_begins)
+    if "closed_with_pay" not in p or p.closed_with_pay.isna().any() or of.iloc[0] > first + 1:
         return False
-    whole = quarters.claims.groupby(quarters.index.year).agg(["sum", "size"])
+    whole = quarters.claims.groupby(of).agg(["sum", "size"])
     own = p.closed_with_pay.groupby(p.evaluation_date.dt.year).sum()
     years = [y for y in (first, first + 1) if y in whole.index and whole.loc[y, "size"] == 4 and y in own.index and (y == first or y - 1 in own.index)]
     if not years:
@@ -212,11 +223,12 @@ def quarterly_losses(claims: pd.DataFrame, transactions: pd.DataFrame, valuation
     loss = paid.groupby([whose.rename("coverage"), period_start(known.transaction_date, 3).rename("period_start")]).sum()
     now = claims_as_of(plain, known, valuation)
     done = now[now.is_closed & (now.paid_loss + now.paid_alae > 0)]
-    count = done.groupby([done.coverage, period_start(done.close_date, 3).rename("period_start")]).size()
+    closed = [done.coverage, period_start(done.close_date, 3).rename("period_start")]
+    count, whole = done.groupby(closed).size(), done.claim_id.map(paid.groupby(known.claim_id).sum()).groupby(closed).sum()
     new = plain[plain.report_date <= _day(valuation)]
     reported = new.groupby([new.coverage, period_start(new.report_date, 3).rename("period_start")]).size()
     every = pd.MultiIndex.from_product([sorted(c.coverage.unique()), list(quarters)], names=["coverage", "period_start"])
-    return pd.DataFrame({k: v.reindex(every).fillna(0.0) for k, v in (("claims", count), ("loss", loss), ("reported", reported))}).reset_index()
+    return pd.DataFrame({k: v.reindex(every).fillna(0.0) for k, v in (("claims", count), ("loss", loss), ("reported", reported), ("closed_loss", whole))}).reset_index()
 
 
 def summarize(tables: Mapping[str, pd.DataFrame], valuation: Any, *, cap: float | None = None) -> dict[str, pd.DataFrame]:

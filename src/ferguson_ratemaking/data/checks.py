@@ -14,6 +14,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from .aggregate import year_of
 from .schema import TABLES, DataException, Loaded
 
 
@@ -325,7 +326,7 @@ def shrinking(df: pd.DataFrame, tables: Tables, *, column: str = "reported", tol
 
 
 @_kind
-def empty_years(df: pd.DataFrame, tables: Tables, *, as_of: str, chance: bool, expected: float = 10.0, **_: Any):
+def empty_years(df: pd.DataFrame, tables: Tables, *, as_of: str, chance: bool, expected: float = 10.0, year_begins: int = 1, **_: Any):
     """A year with premium and no claims: a quiet year, or a year the extract left out.
 
     The other years' claims say how many to expect. ``chance`` picks the years
@@ -337,21 +338,21 @@ def empty_years(df: pd.DataFrame, tables: Tables, *, as_of: str, chance: bool, e
     if p is not None:
         p = p[p.effective_date <= cut]
         for c, g in p.groupby("coverage"):
-            n = g.groupby(g.effective_date.dt.year).size()
-            size[c] = n.reindex(n.index.union(g.expiration_date.clip(upper=cut).dt.year.dropna().unique()), fill_value=0)
+            n = g.groupby(year_of(g.effective_date, year_begins)).size()
+            size[c] = n.reindex(n.index.union(year_of(g.expiration_date.clip(upper=cut).dropna(), year_begins).unique()), fill_value=0)
     elif totals is not None:
         t = totals if "coverage" in totals else totals.assign(coverage="")
         t = t[(t.earned_premium > 0) & (t.period_start <= cut)]
-        size = {c: g.groupby(g.period_start.dt.year).earned_premium.sum() for c, g in t.groupby("coverage")}
+        size = {c: g.groupby(year_of(g.period_start, year_begins)).earned_premium.sum() for c, g in t.groupby("coverage")}
     d = df if "coverage" in df else df.assign(coverage="")
     if "loss_date" in d:
-        claims = d.groupby(["coverage", d.loss_date.dt.year]).size()
+        claims = d.groupby(["coverage", year_of(d.loss_date, year_begins)]).size()
     else:
         if d.evaluation_date.max() < cut:
             return  # the whole table is out of date, and the losses step says so
         d = d[d.evaluation_date == d.evaluation_date.max()]
         n = d.reported if "reported" in d else pd.Series(0.0, index=d.index)  # no counts: nothing to expect
-        claims = n.groupby([d.coverage, d.origin_start.dt.year]).sum()
+        claims = n.groupby([d.coverage, year_of(d.origin_start, year_begins)]).sum()
     for c, n in size.items():
         if c not in claims.index.get_level_values(0):
             continue  # a coverage with no losses at all cannot be run
@@ -365,20 +366,20 @@ def empty_years(df: pd.DataFrame, tables: Tables, *, as_of: str, chance: bool, e
             yield f"no {f'{c} ' if c else ''}claims in {years}, though premium was earned; {end}", None, None, tuple(f"{c} {y}".strip() for y in gone)
 
 
-def _written(tables: Tables) -> pd.Series | None:
-    """Premium by calendar year, from whichever premium table is here."""
+def _written(tables: Tables, year_begins: int = 1) -> pd.Series | None:
+    """Premium by year, from whichever premium table is here."""
     p, totals = tables.get("policy_transactions"), tables.get("premium_summary")
     if p is not None:
-        return p.written_premium.groupby(p.booked_date.dt.year).sum()
+        return p.written_premium.groupby(year_of(p.booked_date, year_begins)).sum()
     if totals is not None:
         has = "written_premium" in totals and totals.written_premium.notna().all()
-        return totals["written_premium" if has else "earned_premium"].groupby(totals.period_start.dt.year).sum()
+        return totals["written_premium" if has else "earned_premium"].groupby(year_of(totals.period_start, year_begins)).sum()
     return None
 
 
-def _against_premium(amounts: pd.Series, tables: Tables, what: str, low: float, high: float, swing: float | None):
+def _against_premium(amounts: pd.Series, tables: Tables, what: str, low: float, high: float, swing: float | None, year_begins: int = 1):
     """Yearly amounts over premium: at an impossible level, or in one year far from the other years."""
-    premium = _written(tables)
+    premium = _written(tables, year_begins)
     if premium is None:
         return
     both = pd.concat([amounts.rename("a"), premium.rename("p")], axis=1).dropna()
@@ -400,18 +401,18 @@ def _against_premium(amounts: pd.Series, tables: Tables, what: str, low: float, 
 
 
 @_kind
-def loss_level(df: pd.DataFrame, tables: Tables, *, low: float = 0.1, high: float = 3.0, swing: float | None = None, **_: Any):
+def loss_level(df: pd.DataFrame, tables: Tables, *, low: float = 0.1, high: float = 3.0, swing: float | None = None, year_begins: int = 1, **_: Any):
     """Losses against premium. ``swing`` compares each year with the others instead of judging the level."""
     if "origin_start" in df:
         d = df[df.evaluation_date == df.evaluation_date.max()]
-        loss = d[["paid_loss", "case_loss"]].sum(axis=1).groupby(d.origin_start.dt.year).sum()
+        loss = d[["paid_loss", "case_loss"]].sum(axis=1).groupby(year_of(d.origin_start, year_begins)).sum()
     else:
         t = tables.get("claim_transactions")
         if t is None:
             return
         t = t.sort_values("transaction_date", kind="stable").groupby("claim_id")
-        loss = df.claim_id.map(t.paid_loss.sum() + t.case_loss.last()).groupby(df.loss_date.dt.year).sum()
-    yield from _against_premium(loss, tables, "losses", low, high, swing)
+        loss = df.claim_id.map(t.paid_loss.sum() + t.case_loss.last()).groupby(year_of(df.loss_date, year_begins)).sum()
+    yield from _against_premium(loss, tables, "losses", low, high, swing, year_begins)
 
 
 @_kind
@@ -710,8 +711,11 @@ def _needs(c: Check) -> list[str]:
     return [*one, *READS.get(c.kind, ())]
 
 
-def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
-    """The checks every filing starts with. Add to them; drop one only with a reason."""
+def standard_checks(as_of: Any = None, year_begins: int = 1) -> tuple[Check, ...]:
+    """The checks every filing starts with. Add to them; drop one only with a reason.
+
+    ``year_begins`` is the month accident years start in, for the checks that add up by year."""
+    year = {} if year_begins == 1 else {"year_begins": year_begins}
     P, C, T = "policy_transactions", "claims", "claim_transactions"
     out = [
         Check("repeated transaction", "unique", P, settings={"columns": ["transaction_id", "coverage"]}),
@@ -748,10 +752,10 @@ def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
             "columns": ["policy_id", "risk_id", "coverage", "transaction_type", "effective_date", "expiration_date", "booked_date", "written_premium", "written_exposure"],
             "ignoring": "transaction_id"}),
         Check("cancellations are here", "usual_items", P, "warning", {"column": "transaction_type", "items": {"cancellation": ["cancel"]}, "minimum": 1000}),
-        Check("losses and premium in the same units", "loss_level", C),
-        Check("losses and premium in the same units", "loss_level", "loss_summary"),
-        Check("losses are steady against premium", "loss_level", C, "warning", {"swing": 3.0}),
-        Check("losses are steady against premium", "loss_level", "loss_summary", "warning", {"swing": 3.0}),
+        Check("losses and premium in the same units", "loss_level", C, settings=year),
+        Check("losses and premium in the same units", "loss_level", "loss_summary", settings=year),
+        Check("losses are steady against premium", "loss_level", C, "warning", {"swing": 3.0, **year}),
+        Check("losses are steady against premium", "loss_level", "loss_summary", "warning", {"swing": 3.0, **year}),
         Check("payments are single payments", "paid_as_total", T),
         Check("one payment far above the rest", "far_above", T, "warning"),
         Check("open claims have reserves", "no_reserves", T),
@@ -767,13 +771,14 @@ def standard_checks(as_of: Any = None) -> tuple[Check, ...]:
         Check("repeated premium row", "unique", "premium_summary", settings={"columns": ["period_start", "coverage"]}),
         Check("repeated quarter", "unique", "quarterly_losses", settings={"columns": ["period_start", "coverage"]}),
         Check("repeated industry quarter", "unique", "industry_losses", settings={"columns": ["period_start", "coverage"]}),
+        Check("repeated fee row", "unique", "fees", settings={"columns": ["period_start", "coverage"]}),
         Check("rate history matches renewals", "rates_match_renewals", "rate_changes", "warning"),
         Check("repeated rate change", "unique", "rate_changes", settings={"columns": ["effective_date", "coverage"]}),
     ]
     if as_of is not None:
         last = str(pd.Timestamp(as_of).date())
         out += [
-            *(Check(name, "empty_years", table, severity, {"as_of": last, "chance": chance}) for table in (C, "loss_summary")
+            *(Check(name, "empty_years", table, severity, {"as_of": last, "chance": chance, **year}) for table in (C, "loss_summary")
               for name, severity, chance in (("a year of claims is missing", "error", False), ("a year without claims", "warning", True))),
             Check("policies reach the valuation date", "reaches", P, "warning", {"date": "booked_date", "as_of": last}),
             Check("claims reach the valuation date", "reaches", C, "warning", {"date": "report_date", "as_of": last}),
