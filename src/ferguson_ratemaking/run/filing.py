@@ -28,7 +28,7 @@ from ..modeling.model import RatingModel
 from . import approvals as sign_off
 from .choices import Choice, Pick, Selected
 from .factors import FactorStudy
-from .methods import TrendTest, check_inputs, trend_tests
+from .methods import TrendTest, check_inputs, separate_tests, trend_tests
 from .results import CoverageIndication, Development, Expenses, Impact, TrendChoice, UltimateYear
 from .settings import ExpenseRule, Settings, Sources, standard_choices
 from .compare import Comparison, compare, sensitivity
@@ -40,6 +40,7 @@ from .graph import Cache, Event, Graph, Step, content_hash, engine_version, eval
 __all__ = [
     "compare",
     "Comparison",
+    "Concern",
     "CoverageIndication",
     "Development",
     "development_averages",
@@ -58,6 +59,12 @@ __all__ = [
     "TrendChoice",
     "UltimateYear",
 ]
+
+
+@dataclass(frozen=True)
+class Concern:
+    item: str  # "loss trend/BI"
+    message: str
 
 
 @dataclass(frozen=True)
@@ -174,7 +181,33 @@ class FilingRun:
     def trend_tests(self, coverage: str) -> tuple[TrendTest, ...]:
         """P-values, intervals and residual checks for every trend the run fitted."""
         t: TrendChoice = self[f"trend/{coverage}"]
-        return trend_tests(t.data, list(t.frequency), 4 if self.sources.quarterly else 1)
+        rolling = [k for k in t.frequency if not k.startswith("separate")]
+        return trend_tests(t.data, rolling, 4 if self.sources.quarterly else 1) + separate_tests(t.separate, 4 if self.sources.quarterly else 1)
+
+    # ---- where a person is needed ----
+    @property
+    def concerns(self) -> tuple[Concern, ...]:
+        """Where the data does not settle a judgment. Data warnings are in ``data checks``."""
+        out = []
+        for c in self.settings.coverages:
+            out += [Concern(f"loss trend/{c}", x) for x in self[f"trend/{c}"].concerns]
+            out += [Concern(f"expenses/{c}", x) for x in self[f"expenses/{c}"].concerns]
+        return tuple(out)
+
+    @property
+    def needs_choice(self) -> tuple[str, ...]:
+        """Judgments the engine will not make for anyone: a weak trend still on its default, or chosen without a reason."""
+        weak = dict.fromkeys(x.item for x in self.concerns if x.item in self.choices)
+        return tuple(n for n in weak if not self.choices[n].reviewed or not self.choices[n].rationale.strip())
+
+    def trend_options(self, coverage: str) -> dict[str, tuple[float, float]]:
+        """Every loss trend on offer: its annual rate, and the indicated change it would give."""
+        name, now = f"loss trend/{coverage}", self[f"trend/{coverage}"]
+        out = {}
+        for k, annual in now.options.items():
+            i = self._with(f"trying {k}", choices=[*(c for c in self.choices.values() if c.name != name), Choice(name, Pick(k))])
+            out[k] = (annual, i[f"indication/{coverage}"].indicated_change)
+        return out
 
     @property
     def not_permitted(self) -> tuple[str, ...]:
@@ -219,6 +252,14 @@ class FilingRun:
     def approve(self, items: str | Sequence[str], by: str, note: str = "") -> "FilingRun":
         """``by`` has looked at these judgments as they stand now, and the evidence behind them."""
         names = [items] if isinstance(items, str) else list(items)
+        unsettled = set(self.needs_choice)
+        waiting = [n for n in names if n in unsettled]
+        if waiting:
+            why = next(x.message for x in self.concerns if x.item == waiting[0])
+            raise ValueError(
+                f"{', '.join(waiting)}: the data is too weak to approve the engine's own trend ({why}). "
+                "Choose one with a reason first; trend_options shows what each would do"
+            )
         return self._with(
             f"approved by {by}: {', '.join(names)}" + (f" ({note})" if note else ""),
             approvals=sign_off.approve(self, names, by, self._clock(), note),

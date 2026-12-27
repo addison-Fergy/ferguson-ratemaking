@@ -191,7 +191,8 @@ def trend_exhibit(run: FilingRun, c: str) -> Exhibit:
     rows = [{"points": k, "frequency": t.frequency[k], "fr2": t.r_squared[k][0], "severity": t.severity[k], "sr2": t.r_squared[k][1], "premium": t.pure_premium[k]} for k in t.frequency]
     out = exhibit(f"Trend, {c}", f"Annual loss trend, {c}", [
         Column("points", "Fit", "text"), Column("frequency", "Frequency", "percent", 1), Column("fr2", "R-squared", "factor", 2), Column("severity", "Severity", "percent", 1),
-        Column("sr2", "R-squared", "factor", 2), Column("premium", "Pure premium", "percent", 1)], [*rows, {"points": "selected", "premium": t.annual}], footnotes=[f"selected: {t.label}"])
+        Column("sr2", "R-squared", "factor", 2), Column("premium", "Pure premium", "percent", 1)], [*rows, {"points": "selected", "premium": t.annual}], footnotes=[
+            f"selected: {t.label}", *([f"this coverage's own data gives {t.range[0]:.1%} to {t.range[1]:.1%} a year (95% range)"] if t.range else []), *(f"weak trend: {x}" for x in t.concerns)])
     return replace(out, marks=(Mark(len(rows), "premium", f"loss trend/{c}"),))
 
 
@@ -209,7 +210,7 @@ def expense_exhibit(run: FilingRun, c: str) -> Exhibit:
     return exhibit(f"Expenses, {c}", f"Expense provision, {c}", [Column("category", "Category", "text"), Column("ratio", "Ratio to premium", "percent", 1),
                    Column("fixed", "Fixed", "percent", 1, adds=True), Column("variable", "Variable", "percent", 1, adds=True)],
                    [{"category": k.replace("_", " "), "ratio": r, "fixed": f, "variable": v} for k, (r, f, v) in e.by_category.items()], total=True,
-                   footnotes=[f"ULAE is {e.ulae:.1%} of loss and ALAE", "a category with no fixed or variable part is not counted in rates"],
+                   footnotes=[f"ULAE is {e.ulae:.1%} of loss and ALAE", "a category with no fixed or variable part is not counted in rates", *e.concerns],
                    total_facts={"fixed": f"fixed expense/{c}", "variable": f"variable expense/{c}"})
 
 

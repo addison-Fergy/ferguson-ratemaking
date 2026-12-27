@@ -105,6 +105,7 @@ def trend_regression(
     level_shifts: Mapping[str, int] | None = None,
     exclude: Sequence[int] = (),
     level: float = 0.95,
+    weights: Sequence[float] | None = None,
 ) -> TrendRegression:
     """Least squares trend with its statistics.
 
@@ -113,7 +114,8 @@ def trend_regression(
     ``level_shifts`` maps a name (a law change, a new claims system) to the
     first point it affects and measures its one-time effect. ``exclude`` drops
     points without moving the others in time. Positions count from the first
-    point given, before ``last_n``.
+    point given, before ``last_n``. ``weights``, such as claim counts, let a
+    quarter with many claims say more than a quarter with few.
 
     Rolling-year points overlap, so their errors are not independent: the
     p-values and intervals are then too favorable, which the Durbin-Watson
@@ -139,18 +141,22 @@ def trend_regression(
         columns.append(lambda i, first=first: 1.0 if i >= first else 0.0)
     x = [[c(i) for c in columns] for i in used]
     y = [math.log(values[i]) if kind == "exponential" else float(values[i]) for i in used]
+    given = [1.0] * len(used) if weights is None else [float(weights[i]) for i in used]
+    if min(given, default=1.0) <= 0:
+        raise ValueError("every point used needs a positive weight; exclude the others")
+    w = [v * len(given) / sum(given) for v in given]  # averaging 1, so equal weights change nothing
     k = len(names)
     dof = len(used) - k
     if dof < 1:
         raise ValueError(f"{len(used)} points cannot support {k} terms and leave anything to measure error with")
-    inv = inverse([[sum(r[a] * r[b] for r in x) for b in range(k)] for a in range(k)])
-    xy = [sum(r[a] * v for r, v in zip(x, y)) for a in range(k)]
+    inv = inverse([[sum(u * r[a] * r[b] for u, r in zip(w, x)) for b in range(k)] for a in range(k)])
+    xy = [sum(u * r[a] * v for u, r, v in zip(w, x, y)) for a in range(k)]
     beta = [sum(inv[a][b] * xy[b] for b in range(k)) for a in range(k)]
     fit = [sum(b * v for b, v in zip(beta, r)) for r in x]
     res = [a - b for a, b in zip(y, fit)]
-    ss = sum(e * e for e in res)
-    mean = sum(y) / len(y)
-    total = sum((v - mean) ** 2 for v in y)
+    ss = sum(u * e * e for u, e in zip(w, res))
+    mean = sum(u * v for u, v in zip(w, y)) / len(y)
+    total = sum(u * (v - mean) ** 2 for u, v in zip(w, y))
     r2 = 1.0 - ss / total if total else 1.0
     s2 = ss / dof
     cov = [[s2 * v for v in row] for row in inv]
@@ -174,7 +180,7 @@ def trend_regression(
     return TrendRegression(
         kind, tuple(terms), annual(beta[1]), (annual(beta[1] - half), annual(beta[1] + half)), level, r2,
         1.0 - (1.0 - r2) * (len(used) - 1) / dof, sigma, dof, tuple(math.exp(v) if kind == "exponential" else v for v in fit), tuple(res),
-        sum((b - a) ** 2 for a, b in zip(res, res[1:])) / ss if ss else 2.0, season,
+        sum((b - a) ** 2 for a, b in zip(res, res[1:])) / sum(e * e for e in res) if ss else 2.0, season,
         tuple(i for i, e in zip(used, res) if sigma and abs(e) > 2 * sigma), tuple(map(tuple, cov)))
 
 

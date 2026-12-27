@@ -80,7 +80,7 @@ def test_one_judgment_recomputes_only_what_follows_from_it(run):
     # the filed change was entered by hand, so it and the plan stand
     assert compare(run, other).steps == ("trend/BI", "ultimates/BI", "indication/BI", "filed/BI", "overall change")
     assert other["trend/BI"].label == "entered" and run["trend/BI"].label != "entered"
-    assert other.log[-1].what == "loss trend/BI: frequency and severity, 12 points to 0.05 by actuary (recent quarters look high)"
+    assert other.log[-1].what == "loss trend/BI: weighted with the book, separate quarters to 0.05 by actuary (recent quarters look high)"
     assert "loss trend/BI" not in other.unreviewed and "loss trend/PD" in other.unreviewed
 
 

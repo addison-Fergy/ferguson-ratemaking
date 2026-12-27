@@ -19,7 +19,7 @@ from .. import california as ca
 from ..catastrophe import Layer, modeled_catastrophe, net_cost_of_reinsurance
 from ..indication import pure_premium_indicated_rate
 from ..profit import target_return_provision
-from ..trend_tests import trend_regression
+from ..trend_tests import TrendRegression, trend_regression
 
 METHODS = ("loss ratio", "pure premium", "california")
 
@@ -223,6 +223,12 @@ def trend_tests(data: pd.DataFrame, labels: Sequence[str], per_year: int = 4) ->
             alone = trend_regression(apart, periods_per_year=1)
             out.append(TrendTest(measure, label, fit.annual_change, fit.durbin_watson, len(apart), alone.term("trend").p_value, *alone.interval))
     return tuple(out)
+
+
+def separate_tests(fits: Mapping[str, TrendRegression], per_year: int) -> tuple[TrendTest, ...]:
+    """The same for fits to quarters or years that share nothing, whose own statistics can be used as they are."""
+    unit = "separate quarters" if per_year == 4 else "separate years"
+    return tuple(TrendTest(m, unit, f.annual_change, f.durbin_watson, len(f.fitted) // per_year, f.term("trend").p_value, *f.interval) for m, f in fits.items())
 
 
 def check_inputs(method: str, coverages: Sequence[str], california_inputs: Any, *others: Any) -> None:

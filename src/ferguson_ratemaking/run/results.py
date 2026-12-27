@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 import numpy as np
@@ -10,6 +10,7 @@ import pandas as pd
 
 from ..development import Triangle
 from ..indication import LossRatioIndication
+from ..trend_tests import TrendRegression
 from .methods import Permitted, PurePremium
 
 
@@ -40,6 +41,17 @@ class UltimateYear:
 
 
 @dataclass(frozen=True)
+class TrendSeries:
+    """One coverage's experience for trend, and what can be said about it before anyone chooses."""
+
+    data: pd.DataFrame  # rolling years by quarter, or single years
+    per_year: int  # points a year: 4 or 1
+    fits: Mapping[str, TrendRegression]  # frequency, severity: fits to quarters (or years) that share nothing; empty when there are too few
+    concerns: tuple[str, ...]  # why the data may not support a trend
+    error: str = ""  # why there is no series at all
+
+
+@dataclass(frozen=True)
 class TrendChoice:
     annual: float
     label: str
@@ -48,6 +60,10 @@ class TrendChoice:
     pure_premium: Mapping[str, float]
     r_squared: Mapping[str, tuple[float, float]]
     data: pd.DataFrame
+    options: Mapping[str, float] = field(default_factory=dict)  # every trend on offer, by name
+    separate: Mapping[str, TrendRegression] = field(default_factory=dict)  # as in TrendSeries.fits
+    range: tuple[float, float] | None = None  # 95% range for the annual trend, from this coverage's own data
+    concerns: tuple[str, ...] = ()  # why the data may not support a trend; empty when it does
 
 
 @dataclass(frozen=True)
@@ -57,6 +73,7 @@ class Expenses:
     by_category: Mapping[str, tuple[float, float, float]]  # ratio, fixed, variable
     ulae: float  # to loss and ALAE
     fixed_per_exposure: Mapping[int, float] | None = None  # by calendar year, where exposures are known
+    concerns: tuple[str, ...] = ()  # why the split may be wrong for this coverage
 
 
 @dataclass(frozen=True)

@@ -54,6 +54,9 @@ def items(run: Any) -> dict[str, tuple[Any, Any]]:
     warnings = [(e.check, e.message) for e in report.exceptions if e.severity != "error"]
     if warnings:
         out["data warnings"] = (warnings, None)
+    splits = [(x.item, x.message) for x in run.concerns if x.item.startswith("expenses/")]
+    if splits:
+        out["expense warnings"] = (splits, None)
     if run.new_plan is not None:
         out["new plan"] = (run.new_plan, None)
     for t in run.new_factors:
@@ -105,6 +108,7 @@ def _shown(run: Any, name: str, value: Any) -> str:
         text = str(chosen.label if isinstance(chosen, Pick) else chosen)
         return f"{text}: {value:.4g}" if not isinstance(chosen, float) and isinstance(value, float) else text
     return {SETTINGS: "the run's settings", "data warnings": f"{len(value)} open warnings" if isinstance(value, list) else "",
+            "expense warnings": f"{len(value)} coverages" if isinstance(value, list) else "",
             "new plan": getattr(value, "name", "")}.get(name, value if isinstance(value, str) else getattr(value, "name", ""))
 
 

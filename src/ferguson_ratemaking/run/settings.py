@@ -27,8 +27,27 @@ class ExpenseRule:
     """How one expense category enters the rates."""
 
     basis: str = "written"  # premium it relates to: written | earned
-    fixed: float = 0.0  # share that does not vary with premium
+    fixed: float | Mapping[str, float] = 0.0  # share that does not vary with premium, or that share by coverage
     include: bool = True  # False for costs a filing may not count
+    # how fixed dollars reach a coverage: "premium" gives each the same ratio; "exposure" gives each the same
+    # dollars per exposure, so a coverage with a small premium carries a large fixed ratio (W&M ch. 7)
+    spread: str = "premium"
+
+    def __post_init__(self) -> None:
+        shares = self.fixed.values() if isinstance(self.fixed, Mapping) else (self.fixed,)
+        if not all(0.0 <= x <= 1.0 for x in shares):
+            raise ValueError("the fixed share of an expense must be between 0 and 1")
+        if self.spread not in ("premium", "exposure"):
+            raise ValueError(f"unknown way to spread fixed expense '{self.spread}'; choose premium or exposure")
+        if self.spread == "exposure" and isinstance(self.fixed, Mapping):
+            raise ValueError("give one fixed share for the company to spread by exposure, or a share for each coverage, not both")
+
+    def share(self, coverage: str) -> float:
+        if not isinstance(self.fixed, Mapping):
+            return self.fixed
+        if coverage not in self.fixed:
+            raise ValueError(f"the rule gives no fixed share for {coverage}")
+        return self.fixed[coverage]
 
 
 @dataclass(frozen=True)
@@ -96,9 +115,15 @@ class Sources:
 DETAIL = Sources("detail", "detail")
 
 
+# Severity plus half of the frequency change (frequency swings rarely last), weighted with the other coverages where a
+# coverage has few claims. It missed by less than the latest 12 rolling points on synthetic carriers and on unrelated
+# simulated histories. It is a starting point for a person, not a finding.
+DEFAULT_TREND = "weighted with the book, separate "
+
+
 def standard_choices(s: Settings, *, profit: float = 0.05, sources: Sources = DETAIL) -> tuple[Choice, ...]:
     """A starting point for every judgment, marked as not reviewed."""
-    trend = "frequency and severity, 12 points" if sources.quarterly else "frequency and severity, all years"
+    trend = DEFAULT_TREND + ("quarters" if sources.quarterly else "years")
     if s.target_return is not None and s.method != "california":
         profit = Pick("target return")  # type: ignore[assignment]
     level = "by policy" if sources.premium == "detail" else "parallelogram"
