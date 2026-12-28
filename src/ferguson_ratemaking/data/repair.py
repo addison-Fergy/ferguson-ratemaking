@@ -35,6 +35,7 @@ def drop_repeated_claims(claims: pd.DataFrame, transactions: pd.DataFrame) -> Re
     """
     copies = claims.duplicated()
     times = claims.groupby("claim_id").size()
+    listed = lambda ids: ids.map(times).astype(float)  # an empty map would keep the type of the ids
     whole = claims[~copies]
     again = whole.claim_id[whole.claim_id.duplicated(keep=False)]
     left = tuple(dict.fromkeys(map(str, again)))
@@ -42,11 +43,11 @@ def drop_repeated_claims(claims: pd.DataFrame, transactions: pd.DataFrame) -> Re
     columns = list(transactions.columns)
     t = transactions[transactions.claim_id.isin(removed)]
     seen = t.groupby(columns, dropna=False, sort=False).size().reset_index(name="n")
-    fits = (seen.n % seen.claim_id.map(times) == 0).groupby(seen.claim_id).all()
+    fits = (seen.n % listed(seen.claim_id) == 0).groupby(seen.claim_id).all()
     copied = t[t.claim_id.isin(fits.index[fits])]
     place = copied.groupby(columns, dropna=False, sort=False).cumcount()
     size = copied.groupby(columns, dropna=False, sort=False)["claim_id"].transform("size")
-    extra = copied.index[place >= size / copied.claim_id.map(times)]
+    extra = copied.index[place >= size / listed(copied.claim_id)]
     gone = transactions.loc[extra]
     # a claim whose rows differ keeps all of them, so its number is put right in one go
     keep = ~copies | claims.claim_id.isin(set(again))
