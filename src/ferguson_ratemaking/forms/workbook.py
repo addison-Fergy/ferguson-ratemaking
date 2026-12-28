@@ -22,11 +22,12 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Iterable, Iterator, Mapping
 
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -448,6 +449,20 @@ def _upward_ranges(formula: str) -> str:
     return out + formula[i:]
 
 
+_today: date | None = None
+
+
+@contextmanager
+def as_of(day: date) -> Iterator[None]:
+    """Work forms out as if it were ``day``. A state's form turns away data that is months old, so an old filing needs its own date."""
+    global _today
+    before, _today = _today, day
+    try:
+        yield
+    finally:
+        _today = before
+
+
 def recalculate(form: Form | str | Path, sheets: Iterable[str] = ()) -> dict[tuple[str, str], Any]:
     """Every value of the form after its own formulas run, by (sheet, cell). ``sheets`` limits what is returned."""
     program = calculator()
@@ -466,8 +481,11 @@ def recalculate(form: Form | str | Path, sheets: Iterable[str] = ()) -> dict[tup
                     c.remove(c.find(f"{S}v"))
                     c.attrib.pop("t", None)
                 f = c.find(f"{S}f")
-                if f is not None and f.text and "OFFSET(" in f.text:
-                    f.text = _upward_ranges(f.text)  # in the copy that is worked out, never in the form
+                if f is not None and f.text:  # in the copy that is worked out, never in the form
+                    if "OFFSET(" in f.text:
+                        f.text = _upward_ranges(f.text)
+                    if _today is not None:
+                        f.text = f.text.replace("TODAY()", f"DATE({_today.year},{_today.month},{_today.day})")
             s.changed = True
             copy._open[name] = s
         given = copy.save(Path(tmp) / f"form{source.path.suffix or '.xlsx'}")
@@ -484,4 +502,4 @@ def recalculate(form: Form | str | Path, sheets: Iterable[str] = ()) -> dict[tup
         return {(n, c.coordinate): c.value for n in want for row in book[n].iter_rows() for c in row if c.value is not None}
 
 
-__all__ = ["Difference", "Form", "FormError", "Put", "at", "calculator", "column_letters", "column_number", "differences", "recalculate", "serial", "split"]
+__all__ = ["Difference", "Form", "FormError", "Put", "as_of", "at", "calculator", "column_letters", "column_number", "differences", "recalculate", "serial", "split"]

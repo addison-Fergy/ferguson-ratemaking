@@ -19,7 +19,7 @@ from .methods import california, pure_premium
 from .results import CoverageIndication, Expenses
 from .settings import DETAIL, ExpenseRule, Sources
 from .growth import is_quarterly
-from .steps_experience import _for
+from .steps_experience import _for, _past_terms, term_mix
 
 
 def _total_premium(g: Mapping[str, Any], sources: Sources, begins: int = 1) -> pd.DataFrame:
@@ -248,7 +248,14 @@ def _outside_loads(c: str):
     return step
 
 
-def _indication(c: str, method: str = "loss ratio", fees: bool = False):
+def average_term(g: Any, detail: bool) -> float:
+    """Average policy term in years, over the policies sold where the data shows them. California trends to it."""
+    t = g["policy_transactions"] if detail else None
+    mix = _past_terms(g) if t is None else term_mix(getattr(t, "frame", t))
+    return float(sum(months * share for months, share in mix.items())) / 12.0
+
+
+def _indication(c: str, method: str = "loss ratio", fees: bool = False, detail: bool = False):
     def step(g: Mapping[str, Any]) -> CoverageIndication:
         term, life = g["settings.term_months"] / 12, g["settings.in_effect_months"] / 12
         start = year_fraction(g["settings.effective"])
@@ -266,7 +273,7 @@ def _indication(c: str, method: str = "loss ratio", fees: bool = False):
             last = int(year_of(pd.Series([pd.Timestamp(g["settings.valuation"])]), begins)[0])
             first = g["settings.trend_period"]
             if first is None:
-                first = trend_period(g["settings.effective"], (year_start(last + 1, begins) - pd.Timedelta(days=1)).date(), term, life)
+                first = trend_period(g["settings.effective"], (year_start(last + 1, begins) - pd.Timedelta(days=1)).date(), average_term(g, detail), life)
             grow_loss = grow_prem = lambda y: max(first + last - y, 0.0)
         fee = g[f"fees/{c}"] if fees else {}
         if fees and set(years) - set(fee):

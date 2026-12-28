@@ -21,6 +21,7 @@ from ..data.aggregate import year_of, year_start
 from ..plan.balance import Rebalance
 from ..run import growth
 from ..run.filing import FilingRun
+from ..run.steps_indication import average_term
 from .impact import Impact
 from .sheet import TOTAL, Column, Exhibit, Live, exhibit
 
@@ -31,13 +32,19 @@ NOT_APPLICABLE = {  # exhibits the instructions leave out for private passenger 
 }
 
 
+def _average_term(run: FilingRun) -> float:
+    s = run.settings
+    detail = run.sources.premium == "detail"
+    return average_term({"settings.past_terms": s.past_terms, "settings.term_months": s.term_months} | ({"policy_transactions": run.tables["policy_transactions"]} if detail else {}), detail)
+
+
 def trend_years(run: FilingRun, year: int) -> float:
     """Years of trend the run gave an experience year, for losses and premium alike."""
     s = run.settings
     last = int(year_of(pd.Series([pd.Timestamp(s.valuation)]), run.year_begins)[0])
     first = s.trend_period
     if first is None:
-        first = trend_period(s.effective, (year_start(last + 1, run.year_begins) - timedelta(days=1)).date(), s.term_months / 12, s.in_effect_months / 12)
+        first = trend_period(s.effective, (year_start(last + 1, run.year_begins) - timedelta(days=1)).date(), _average_term(run), s.in_effect_months / 12)
     return max(first + last - year, 0.0)
 
 

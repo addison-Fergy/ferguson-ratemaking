@@ -350,6 +350,8 @@ def compare(filled: Filled, run: FilingRun) -> tuple[Agreement, ...]:
             Agreement(c, "loss trend", run[f"trend/{c}"].annual, number(TREND, f"{_block(TREND, n, 'H')}43")),
             Agreement(c, "credibility", i.credibility, number(CREDIBILITY, f"{'BCDEFGHIJK'[n]}19")),
         ]
+        if not out[-1].agrees:  # the state adds years, up to six, until the claims reach 25% credibility
+            out.append(Agreement(c, "years of experience", len(i.exhibit.years), number(CREDIBILITY, f"{'BCDEFGHIJK'[n]}23")))
         view = run[f"growth/{c}"]
         z = next((o.credibility for o in view.options if o.label == run[f"trend/{c}"].label), None) if view is not None else None
         if z is not None:
