@@ -109,8 +109,8 @@ class Filled:
     def complaints(self) -> tuple[str, ...]:
         """The error and warning messages the form itself shows, page by page."""
         out, shown = [], {s for s in self.form.sheets if self.form.shown(s)}
-        for (sheet, _), v in self.worked_out().items():
-            if sheet in shown and isinstance(v, str) and v.lstrip().startswith("←"):
+        for (sheet, cell), v in self.worked_out().items():
+            if sheet in shown and not self.form.hidden(sheet, cell) and isinstance(v, str) and v.lstrip().startswith("←"):
                 out.append(f"{sheet}: {v.lstrip(' ←')}")
         return tuple(dict.fromkeys(out))
 

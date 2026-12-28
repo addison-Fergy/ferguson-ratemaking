@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -38,6 +38,7 @@ class Impact:
     capped: np.ndarray  # what renewals would pay under the cap; equals proposed without one
     effects: Mapping[str, np.ndarray]  # by driver: proposed / current - 1 with only that change
     not_priced: int
+    by_coverage: Mapping[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)  # current and proposed premium of the same policies
 
     @property
     def change(self) -> np.ndarray:
@@ -113,7 +114,8 @@ def policy_impact(
             for e in effects.values():
                 product *= 1.0 + e
             effects["rating rules"] = b / a / product - 1.0
-    return Impact(current_plan, proposed_plan, book, np.flatnonzero(counted), a, b, capped, effects, int((~counted).sum()))
+    return Impact(current_plan, proposed_plan, book, np.flatnonzero(counted), a, b, capped, effects, int((~counted).sum()),
+                  {c: (np.nan_to_num(now.coverage_premium[c])[counted], np.nan_to_num(new.coverage_premium[c])[counted]) for c in now.coverage_premium if c in new.coverage_premium})
 
 
 # ---- dislocation -----------------------------------------------------------------

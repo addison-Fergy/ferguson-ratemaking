@@ -376,13 +376,28 @@ def _filed(c: str):
     return step
 
 
+def coverage_weights(g: Any, coverages: Sequence[str]) -> dict[str, float]:
+    """What coverages are combined with: the latest year's premium at current rates.
+
+    California's application combines them with that premium trended to the new
+    rates and with fees added ("adjusted earned premium"), so a run under its
+    formula does too.
+    """
+    out = {}
+    for c in coverages:
+        i = g[f"indication/{c}"]
+        out[c] = (
+            float(i.exhibit.years[-1].projected_premium)
+            if i.permitted is not None
+            else float(g[f"premium/{c}"].earned_premium.iloc[-1] * list(g[f"on-level/{c}"].value.values())[-1])
+        )
+    return out
+
+
 def _overall(coverages: Sequence[str]):
     def step(g: Mapping[str, Any]) -> dict[str, float]:
-        """Changes weighted by the latest year's premium at current rates."""
-        w = {
-            c: g[f"premium/{c}"].earned_premium.iloc[-1] * list(g[f"on-level/{c}"].value.values())[-1]
-            for c in coverages
-        }
+        """Changes weighted by ``coverage_weights``."""
+        w = coverage_weights(g, coverages)
         total = sum(w.values())
         return {
             "indicated": sum(w[c] * g[f"indication/{c}"].indicated_change for c in coverages) / total,

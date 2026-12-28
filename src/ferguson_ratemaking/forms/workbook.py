@@ -228,11 +228,23 @@ class Form:
         self.puts.append(Put(sheet, cell, value, meaning, had))
 
     def _turn_control(self, sheet: str, cell: str, value: Any) -> None:
-        """Let a drop-down box that writes to this cell show the choice made, as it would had a person made it."""
-        letters, row = split(cell)
-        links = {f"{q}!${letters}${row}".encode() for q in (sheet, f"'{sheet}'")}
-        for part, data in self.parts.items():
-            if part.startswith("xl/ctrlProps/") and any(b'fmlaLink="' + x + b'"' in data for x in links):
+        """Let a drop-down or check box that writes to this cell show the choice made, as it would had a person made it."""
+        folder, _, name = self.where[sheet].rpartition("/")
+        own = {"xl/ctrlProps/" + x for x in re.findall(r'Target="\.\./ctrlProps/([^"]+)"', self.parts.get(f"{folder}/_rels/{name}.rels", b"").decode())}
+        named = dict(re.findall(r'<definedName name="([^"]+)"[^>]*>([^<]*)', self.parts["xl/workbook.xml"].decode()))
+        for part in [p for p in self.parts if p.startswith("xl/ctrlProps/")]:
+            data = self.parts[part]
+            found = re.search(rb' fmlaLink="([^"]+)"', data)
+            if not found:
+                continue
+            link = found.group(1).decode()
+            page, _, link = named.get(link, link).replace("$", "").rpartition("!")
+            if link != cell or (page.strip("'") != sheet if page else part not in own):
+                continue
+            if b'objectType="CheckBox"' in data:
+                data = data.replace(b' checked="Checked"', b"")
+                self.parts[part] = data.replace(b" fmlaLink=", b' checked="Checked" fmlaLink=', 1) if value else data
+            else:
                 self.parts[part] = re.sub(rb' sel="\d+"', b' sel="%d"' % int(value), data)
 
     @staticmethod
@@ -296,6 +308,11 @@ class Form:
     def shown(self, sheet: str) -> bool:
         book = _xml(self.parts["xl/workbook.xml"])
         return any(x.get("name") == sheet and x.get("state") in (None, "visible") for x in book.iter(f"{S}sheet"))
+
+    def hidden(self, sheet: str, cell: str) -> bool:
+        """Whether the cell is in a hidden row."""
+        row = self._sheet(sheet).root.find(f"{S}sheetData/{S}row[@r='{split(cell)[1]}']")
+        return row is not None and row.get("hidden") in ("1", "true")
 
     def show_rows(self, sheet: str, rows: Iterable[int], visible: bool = True) -> None:
         s, want = self._sheet(sheet), set(rows)
@@ -375,7 +392,7 @@ def differences(blank: Form, filled: Form) -> tuple[Difference, ...]:
     for part in sorted({*blank.parts, *filled.parts} - mine):
         a, b = blank.parts.get(part), filled.parts.get(part)
         if part.startswith("xl/ctrlProps/") and a and b:  # a drop-down box may show another choice
-            a, b = (re.sub(rb' sel="\d+"', b"", x) for x in (a, b))
+            a, b = (re.sub(rb' sel="\d+"| checked="Checked"', b"", x) for x in (a, b))
         if a != b:
             out.append(Difference("", "", f"{part} was changed"))
     for name in blank.where:
@@ -462,7 +479,7 @@ def recalculate(form: Form | str | Path, sheets: Iterable[str] = ()) -> dict[tup
         made = out / "form.xlsx"
         if not made.exists():
             raise RuntimeError(f"LibreOffice could not work out {source.path.name}: {done.stderr.strip()[-300:]}")
-        book = openpyxl.load_workbook(made, data_only=True, read_only=True)
+        book = openpyxl.load_workbook(made, data_only=True, read_only=True, keep_links=False)
         want = tuple(sheets) or source.sheets
         return {(n, c.coordinate): c.value for n in want for row in book[n].iter_rows() for c in row if c.value is not None}
 
