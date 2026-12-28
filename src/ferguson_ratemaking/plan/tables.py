@@ -14,6 +14,7 @@ Values are usually factors or dollars, but may be codes (ZIP to territory).
 from __future__ import annotations
 
 import bisect
+import math
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
@@ -182,8 +183,8 @@ class Table:
     def scaled(self, factor: float | Mapping[Any, float], decimals: int | None | str = "published") -> "Table":
         """Every value times ``factor``. A mapping gives a factor per coverage, read
         from the table's ``coverage`` key; coverages it leaves out do not move.
-        ``decimals``: "published" rounds as this table is printed, None keeps full precision."""
-        d = self.decimals if decimals == "published" else decimals
+        ``decimals``: "published" rounds as this table is printed (see ``places_to_scale``), None keeps full precision."""
+        d = places_to_scale(self) if decimals == "published" else decimals
         if not isinstance(factor, Mapping):
             return self.map_values(lambda c, v: maybe_round(v * factor, d))
         pos = next((i for i, k in enumerate(self.keys) if k.name == "coverage"), None)
@@ -224,6 +225,39 @@ class Table:
                 if gap > (1 if k.closed == "both" else 0):
                     out.append(f"{where}: nothing between {a} and {b}")
         return out
+
+
+MOST_PLACES = 6
+
+
+def printed_places(table: Table) -> int:
+    """Decimals the manual prints this table to: as the table says, or the most any of its values shows.
+
+    Values that were never rounded get as many as keep rounding under a tenth of a percent of the smallest.
+    """
+    values = _values(table)
+    if table.decimals is not None or not values:
+        return table.decimals or 0
+    for d in range(MOST_PLACES):
+        if all(abs(v - round(v, d)) < 1e-9 * max(v, 1.0) for v in values):
+            return d
+    return _enough(values, 0.001)
+
+
+def places_to_scale(table: Table) -> int:
+    """As the table is printed, with more decimals where rounding could move its smallest value by over half a percent."""
+    if table.decimals is not None:
+        return table.decimals
+    values = _values(table)
+    return max(printed_places(table), _enough(values, 0.005)) if values else 0
+
+
+def _values(table: Table) -> list[float]:
+    return [abs(float(v)) for _, v in table.rows if isinstance(v, (int, float)) and not isinstance(v, bool) and v and math.isfinite(v)]
+
+
+def _enough(values: Sequence[float], share: float) -> int:
+    return min(max(math.ceil(-math.log10(min(values) * 2 * share)), 0), MOST_PLACES)
 
 
 def _show(cells: tuple) -> str:

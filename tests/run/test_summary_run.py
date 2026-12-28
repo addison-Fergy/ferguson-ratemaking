@@ -191,7 +191,7 @@ def test_readiness_says_what_each_file_adds(summed, frames):
     assert more["overall indication"].ready and not more["customer impact"].ready
     assert {n for w in more["customer impact"].missing for n in w} == {"rating plan", "book"}
     assert "one point a year" in more["loss trend"].how or "quarter" in more["loss trend"].how
-    done = readiness(frames, valuation=END, also=["rating plan", "book", "model table", "model predictions", "modeling data"])
+    done = readiness(frames, valuation=END, also=["rating plan", "book", "charged_premium", "model table", "model predictions", "modeling data"])
     assert not done.blocked and not any(s.better for s in done.statuses)
     assert all(row["ready"] for row in done.rows())
 

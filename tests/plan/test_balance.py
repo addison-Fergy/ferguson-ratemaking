@@ -58,7 +58,7 @@ def test_agrees_with_the_version_1_solver():
     target = 1.07 * sum(v1.rate_book(old, policies))
     k, _, _ = base_rate.solve_base_rate(old, policies, target, tolerance=1.0)
     new = from_v1(old)
-    out = solve_base_rates(new, Book.from_policies(new, policies), target)
+    out = solve_base_rates(new, Book.from_policies(new, policies), target, decimals=None)  # version 1 does not round
     # the premium is a staircase (whole dollars, 16 kinds of policy), so compare the premium reached
     assert out.achieved["all"] == pytest.approx(sum(v1.rate_book(old.scale_base(k), policies)), rel=2e-3)
     assert abs(out.achieved["all"] - target) <= abs(sum(v1.rate_book(old.scale_base(k), policies)) - target) + 1.0

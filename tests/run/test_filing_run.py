@@ -10,6 +10,7 @@ import pytest
 from ferguson_ratemaking.indication import loss_ratio_indicated_change
 from ferguson_ratemaking.plan.book import rate_book
 from ferguson_ratemaking.run.choices import Choice, Pick
+from ferguson_ratemaking.data.summary import summarize
 from ferguson_ratemaking.run.filing import ExpenseRule, FilingRun, Settings, compare, sensitivity
 from ferguson_ratemaking.run.graph import Step, StepFailed
 from ferguson_ratemaking.run.store import load_run, replay, save_run
@@ -141,6 +142,17 @@ def test_bad_data_stops_the_run_until_someone_accepts_it(run, carrier):
     # a duplicate still cannot be added up, accepted or not
     with pytest.raises(StepFailed, match="appear twice"):
         bad.with_settings(accepted={"repeated claim number": "known"}).complete()
+    fixed = bad.without_repeated_claims("analyst", "copied in the export")
+    assert fixed["overall change"] == run["overall change"] and "1 claim listed more than once was reduced to one row" in fixed.log[-1].what
+    with pytest.raises(ValueError, match="no claim is listed twice"):
+        fixed.without_repeated_claims("analyst")
+    # the carrier's own summary beside the detail is compared, and a gap stops the run until someone explains it
+    own = summarize({k: carrier["tables"][k].frame for k in ("policy_transactions", "claims", "claim_transactions")}, "2025-12-31")["loss_summary"]
+    assert run.with_tables(**{"loss_report@reserving": own})["overall change"] == run["overall change"]
+    short = run.with_tables(**{"loss_report@reserving": own.assign(paid_loss=own.paid_loss * 0.8, paid_alae=own.paid_alae * 0.8)})
+    with pytest.raises(StepFailed, match="report agrees with the detail: reserving"):
+        short["indication/BI"]
+    short.with_settings(accepted={"report agrees with the detail: reserving": "net of the quota share"})["indication/BI"]
     p = carrier["tables"]["policy_transactions"]
     odd = p.frame.copy()
     odd.loc[odd.index[odd.transaction_type == "cancellation"][0], "written_premium"] = 1.0
