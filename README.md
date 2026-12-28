@@ -5,8 +5,9 @@ indication, a proposed rating plan, the effect on customers and the filing
 exhibits, with every judgment named, explained and approved. The same inputs
 always give the same numbers, and a finished run can be saved and replayed.
 
-It has no screens, no AI and no document reading or writing. Those belong
-around it. The methods follow *Basic Ratemaking*, 5th ed. (Werner & Modlin, CAS
+It writes the filing's documents too: the state's own forms, a memorandum in Word
+and exhibits in Excel. It has no screens and no AI, and it does not read a
+carrier's documents. Those belong around it. The methods follow *Basic Ratemaking*, 5th ed. (Werner & Modlin, CAS
 2016), and go beyond it where a filing needs more.
 
 **Status: not yet reviewed by an actuary.** A credentialed pricing actuary should
@@ -35,6 +36,19 @@ New to the code? Read [docs/GUIDE.md](docs/GUIDE.md) first.
 | `run.factors` | factor selection inside the run: indicated factors for any rating table from a fitted model, an imported model or a one-way analysis, beside the current ones; a selection with reasons, set for a whole table or row by row; the proposed plan, base rates, customer impact and exhibits follow | ch. 9-10, 14 |
 | `run.approvals`, `exhibits.final` | approval of every judgment, setting, accepted data error and new table by name, tied to the number and its evidence, so a change to either reopens it. `run.decisions()` lists what the engine started from, who chose and approved each judgment and why, and `run.history(item)` keeps choices and approvals that no longer stand; a final package only when all are approved, the documents agree, every stray factor has a reason and California's range is met. The list of documents a state asks for, with sources, set beside what the engine has made: California personal auto so far | beyond |
 | `exhibits` | filing exhibits as data (columns with their own rounding, totals, footnotes), current and proposed rate pages with changes marked, factor support with flags, rate impact in 5% buckets with reasons, ten sample risks worked in full, off-balance, state requirements with sources and check dates, NAIC predictive model checklist, and one check that every document shows the same numbers | ch. 14 and beyond |
+
+### California documents
+
+Install with `pip install -e ".[documents]"`. PDF output and the checks against the state's formulas need LibreOffice.
+
+| Module | What it covers |
+| --- | --- |
+| `documents.california` | `prepare(run, blanks, answers)` fills in and drafts a whole rate filing: the application, rate template, Standard Exhibits, stacked rate change form, memorandum and exhibits. `.write(folder)` saves them, `.missing` lists what is still needed and whether the carrier or we supply it, `.check()` compares every number across documents, and `.disagreements(run)` compares the state's own formulas with the engine |
+| `forms` | the Department's workbooks, filled in cell by cell. Only unlocked cells are written; formulas, macros and locked cells stay as they were, which `altered()` checks. A form whose layout has changed is refused. The blanks are not in the package, because the Department replaces them often: pass the current ones |
+| `documents.ca_memorandum`, `documents.writeup` | write-ups as data. A sentence names a fact and the engine fills in the number, so a rewrite by a person or a model cannot invent one. What nobody has supplied shows as a yellow gap |
+| `documents.excel` | exhibits with working formulas, each written only when it gives the engine's number |
+| `classplan`, `exhibits.classplan` | class plans: the sequential analysis, frequency and severity bands from ZIP code data, factor weights with the order the regulations set and tempering or pumping, and the base rate offset |
+| `documents.ca_classplan` | `prepare_class_plan(plan, answers)`: Exhibits 4 to 8, the Explanatory Memorandum, Data Availability and what is missing |
 
 ### Rating plans and rating models
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, dataclass, replace
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -65,6 +66,20 @@ class Statement:
 
 
 @dataclass(frozen=True)
+class Live:
+    """How a spreadsheet works a cell out, where a column's own formula cannot say it.
+
+    ``{key@3}`` is column ``key`` on row 3, ``{key@0:3}`` rows 0 to 3, and
+    ``{id!key@3}`` the same in another exhibit. Rows count from 0; ``total`` is
+    the total line.
+    """
+
+    row: int
+    column: str
+    formula: str
+
+
+@dataclass(frozen=True)
 class Exhibit:
     id: str
     title: str
@@ -73,6 +88,7 @@ class Exhibit:
     total: Mapping[str, Any] | None = None
     footnotes: tuple[str, ...] = ()
     marks: tuple[Mark, ...] = ()
+    live: tuple[Live, ...] = ()
 
     def __post_init__(self) -> None:
         keys = [c.key for c in self.columns]
@@ -84,6 +100,16 @@ class Exhibit:
         for m in self.marks:
             if m.column not in keys or not (m.row == TOTAL and self.total is not None or 0 <= m.row < len(self.rows)):
                 raise ValueError(f"{self.id}: '{m.fact}' points at a cell that does not exist")
+
+    def numbers(self) -> dict[str, str]:
+        """The number printed over each column, "(4a)" as "4a", by column key. One without its own follows the column before."""
+        out: dict[str, str] = {}
+        last = 0
+        for c in self.columns:
+            own = re.fullmatch(r"\((\d+)([a-z]?)\)", c.formula)
+            last = int(own.group(1)) if own else last + 1
+            out[c.key] = f"{last}{own.group(2)}" if own else str(last)
+        return out
 
     def column(self, key: str) -> Column:
         return next(c for c in self.columns if c.key == key)
@@ -132,11 +158,11 @@ class Exhibit:
     def from_json(cls, s: str) -> "Exhibit":
         d = json.loads(s)
         return cls(d["id"], d["title"], tuple(Column(**c) for c in d["columns"]), tuple(d["rows"]), d["total"], tuple(d["footnotes"]),
-                   tuple(Mark(**m) for m in d["marks"]))
+                   tuple(Mark(**m) for m in d["marks"]), tuple(Live(**x) for x in d.get("live", ())))
 
 
 def exhibit(id: str, title: str, columns: Sequence[Column], rows: Iterable[Mapping[str, Any]], *, total: Mapping[str, Any] | bool | None = None,
-            footnotes: Sequence[str] = (), facts: Mapping[str, str] | None = None, total_facts: Mapping[str, str] | None = None, by: str | None = None) -> Exhibit:
+            footnotes: Sequence[str] = (), facts: Mapping[str, str] | None = None, total_facts: Mapping[str, str] | None = None, by: str | None = None, live: Sequence[Live] = ()) -> Exhibit:
     """Build an exhibit.
 
     ``total=True`` adds up the ``adds`` columns; a mapping gives other totals and
@@ -151,4 +177,4 @@ def exhibit(id: str, title: str, columns: Sequence[Column], rows: Iterable[Mappi
         total = {columns[0].key: "Total"} | sums | (dict(total) if isinstance(total, Mapping) else {})
     marks = [Mark(i, k, f.format(r[by])) for k, f in (facts or {}).items() for i, r in enumerate(rows) if r.get(k) is not None]
     marks += [Mark(TOTAL, k, f) for k, f in (total_facts or {}).items()]
-    return Exhibit(id, title, tuple(columns), rows, total or None, tuple(footnotes), tuple(marks))
+    return Exhibit(id, title, tuple(columns), rows, total or None, tuple(footnotes), tuple(marks), tuple(live))

@@ -3,7 +3,7 @@
 ## The path of a filing
 
 ```
-carrier files -> data -> run -> exhibits
+carrier files -> data -> run -> exhibits -> documents
                           ^
               plan, modeling, and the calculation modules
 ```
@@ -12,6 +12,7 @@ carrier files -> data -> run -> exhibits
 2. **`run`** holds one filing. `run.filing.FilingRun` takes settings, tables and choices, and works out each step when asked.
 3. **`plan`** holds rating plans as data and prices books of policies. **`modeling`** fits or imports GLMs.
 4. **`exhibits`** turns a run into filing exhibits and rate pages, and checks that they all show the same numbers.
+5. **`documents`** writes a California filing: the state's forms (through **`forms`**), the memorandum, the Excel exhibits and the list of what is missing.
 
 The other modules, such as `trend`, `credibility` and `capping`, are plain calculations. They do not know about runs or files.
 
@@ -66,6 +67,10 @@ package(run)                                  # the draft exhibits
 | refresh the band of past misses, or add filings to it | `run/data/past_misses.json` and `run/misses.py` |
 | add industry quarters | `run/data/industry_ca_personal_auto.csv` |
 | add an exhibit | `exhibits/filing.py` |
+| add a California numbered exhibit | `exhibits/california.py` |
+| change what goes in a state form, or take a new edition of one | the form's file in `forms/`: its questions, cells and the labels it expects |
+| change the memorandum or a class plan write-up | `documents/ca_memorandum.py`, `documents/ca_classplan.py` |
+| change the class plan analysis, bands or weights | `classplan.py` |
 | add a state rule or document list | `exhibits/state_requirements.json`, `exhibits/package_lists.json` |
 
 `textbook` holds simple versions kept for printed examples. Do not build on them.

@@ -90,6 +90,7 @@ def settings(name: str) -> Settings:
         past_terms=f["terms"],
         method="california",
         california=law,
+        trend_period=f.get("trend_period"),
         plan_changes=False,
     )
 

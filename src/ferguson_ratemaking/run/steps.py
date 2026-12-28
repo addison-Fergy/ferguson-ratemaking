@@ -334,7 +334,7 @@ def filing_steps(
             ),
             Step(
                 f"indication/{c}",
-                _indication(c, s.method, sources.fees),
+                _indication(c, s.method, sources.fees, sources.premium == "detail"),
                 (
                     f"premium/{c}",
                     f"on-level/{c}",
@@ -356,7 +356,7 @@ def filing_steps(
                     *(
                         k("fixed expense", "fixed expense trend", "outside pure premium")
                         if s.method == "pure premium"
-                        else ("settings.california",)
+                        else ("settings.california", "settings.valuation", "settings.trend_period", "settings.past_terms", *(("policy_transactions",) if sources.premium == "detail" else ()))
                         if s.method == "california"
                         else ()
                     ),

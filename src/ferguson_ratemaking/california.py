@@ -13,7 +13,7 @@ are updated periodically.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -85,6 +85,18 @@ def complement_trend_years(prior_effective: date, proposed_effective: date) -> f
     """Years from the prior to the proposed effective date, as the CDI template counts
     them: days / 365.25 (template page 7, Comp_Trend formula)."""
     return (proposed_effective - prior_effective).days / 365.25
+
+
+def trend_period(effective: date, year_end: date, term: float, in_effect: float = 1.0) -> float:
+    """Years of trend from an experience year to the new rates, for losses and premium alike.
+
+    The rule built into the Department's Standard Exhibits, cell G42 of Exhibit 5: days from
+    the last day of the year's first half to the effective date, over 365.25, plus half the
+    policy term and half the time the rates are in effect.
+    """
+    after = year_end + timedelta(days=1)
+    start = date(after.year - (after.month <= 6), (after.month - 7) % 12 + 1, 1)  # of the year's second half
+    return (in_effect + term) / 2.0 + (effective - (start - timedelta(days=1))).days / 365.25
 
 
 def complement_trend(net_trend: float, years: float, cap_years: float = 4.0) -> float:

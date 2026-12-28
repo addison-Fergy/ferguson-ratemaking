@@ -78,6 +78,9 @@ class Settings:
     target_return: TargetReturn | None = None  # makes "target return" a choice for the profit provision
     # month accident years start in; None reads it from the loss triangles, and is January for detailed records
     year_begins: int | None = None
+    # years of trend from the latest experience year to the new rates under California's formula; None counts them as the
+    # Department's own form does. A filing that stated another period can be reproduced by entering it
+    trend_period: float | None = None
     line: str = "personal auto"  # past growth misses are known for California personal auto only
     plan_changes: bool = True  # build the proposed plan when a rating plan and book are given
 
@@ -86,6 +89,8 @@ class Settings:
             raise ValueError("years begin in a month from 1 to 12")
         if isinstance(self.years, Mapping) and set(self.years) != set(self.coverages):
             raise ValueError("give the number of years for every coverage, or one number for all")
+        if self.trend_period is not None and (self.method != "california" or self.trend_period < 0):
+            raise ValueError("a trend period is entered only for California's formula, in years")
 
     def years_for(self, coverage: str) -> int:
         return self.years[coverage] if isinstance(self.years, Mapping) else self.years

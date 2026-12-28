@@ -79,6 +79,7 @@ class PremiumSeries:
     range: tuple[float, float] | None  # 95% range of the fitted trend
     concerns: tuple[str, ...]
     error: str = ""  # why there is no series at all
+    quarters: pd.DataFrame | None = None  # single quarters (or years) behind ``data``: exposure, premium as charged and at current rates
 
 
 @dataclass(frozen=True)

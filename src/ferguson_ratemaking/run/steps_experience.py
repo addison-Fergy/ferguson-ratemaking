@@ -296,8 +296,10 @@ def _premium_series(c: str, sources: Sources):
         if sources.premium == "detail":
             t, r = _for(g["policy_transactions"], c), _changes(g, c)
             if g[f"on-level/{c}"].label != "parallelogram":
-                return growth.premium_series(growth.leveled_detail(t, _by_policy(t, r), valuation), 4)
+                q = growth.leveled_detail(t, _by_policy(t, r), valuation)
+                return growth.premium_series(q.assign(as_charged=growth.leveled_detail(t, np.ones(len(t)), valuation).earned_premium), 4)
             q = growth.leveled_detail(t, np.ones(len(t)), valuation)
+            q = q.assign(as_charged=q.earned_premium)
             return growth.premium_series(q.assign(earned_premium=q.earned_premium * pd.Series(_parallelogram(term_mix(t), r, _spans(q.index, 3)))), 4)
         p = totals.one_coverage(g["premium_summary"], c, "premium summary")
         own = g[f"on-level/{c}"].label == "carrier's own"
@@ -311,7 +313,7 @@ def _premium_series(c: str, sources: Sources):
         if "earned_exposure" not in q:
             raise ValueError("a premium trend needs earned exposures beside earned premium")
         level = q.on_level_premium if own else q.earned_premium * pd.Series(_parallelogram(_past_terms(g), _changes(g, c), _spans(q.index, months)))
-        q = growth.finished(q[["earned_exposure"]].assign(earned_premium=level), valuation, months)
+        q = growth.finished(q[["earned_exposure"]].assign(earned_premium=level, as_charged=q.earned_premium), valuation, months)
         return growth.premium_series(q, 12 // months)
 
     return step
