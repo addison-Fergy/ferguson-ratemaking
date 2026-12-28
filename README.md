@@ -32,6 +32,8 @@ New to the code? Read [docs/GUIDE.md](docs/GUIDE.md) first.
 | `run.approvals`, `exhibits.final` | approval of every judgment, setting, accepted data error and new table by name, tied to the number and its evidence, so a change to either reopens it; a final package only when all are approved, the documents agree, every stray factor has a reason and California's range is met. The list of documents a state asks for, with sources, set beside what the engine has made: California personal auto so far | beyond |
 | `exhibits` | filing exhibits as data (columns with their own rounding, totals, footnotes), current and proposed rate pages with changes marked, factor support with flags, rate impact in 5% buckets with reasons, ten sample risks worked in full, off-balance, state requirements with sources and check dates, NAIC predictive model checklist, and one check that every document shows the same numbers | ch. 14 and beyond |
 
+| `objections` | California's objection letters, from 34 public personal auto filings: a bank of the questions asked, how often, with real examples; the state's own comparisons of Exhibits 5, 7 and 8, on a run or a filled template, before the filing goes in; a ranked list of objections to expect, with the judgments that have no reason recorded; and a draft reply that restates each question, gives the run's numbers and recorded reasons, and marks every gap for a person | beyond |
+
 ### Rating plans and rating models
 
 | Module | What it covers | Textbook |

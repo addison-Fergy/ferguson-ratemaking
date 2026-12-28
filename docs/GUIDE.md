@@ -58,6 +58,9 @@ package(run)                                  # the draft exhibits
 | add a setting or a judgment | `run/settings.py` |
 | change how growth is fitted or recommended, or add a state's trend rule | `run/growth.py` |
 | add an exhibit | `exhibits/filing.py` |
+| add a question the state asks, or its wording | `objections/question_bank.json` |
+| add a comparison the state makes | `objections/state_checks.py` |
+| add numbers a draft reply can use | `objections/evidence.py` |
 | add a state rule or document list | `exhibits/state_requirements.json`, `exhibits/package_lists.json` |
 
 `textbook` holds simple versions kept for printed examples. Do not build on them.

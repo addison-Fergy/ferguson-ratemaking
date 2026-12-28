@@ -101,8 +101,26 @@ def claim_counts(e: StandardExhibits, c: CoverageExhibits) -> list[Finding]:
         name = "claims closed with and without payment exceed" if e.paid_counts_include_unpaid else "claims closed with payment exceed"
         if cells := _cells(closed, paid, over):
             out.append(Finding("claim counts out of order", c.name, where, f"{name} paid claims at {listed(cells)}", cells, must_fix=True))
-        elif not e.paid_counts_include_unpaid and not _cells(paid, with_pay, over):
-            out.append(Finding("paid counts equal closed counts", c.name, where, "paid claims equal claims closed with payment in every cell, so no open claim shows a payment"))
+        elif not _cells(paid, closed, over):
+            also = " and without" if e.paid_counts_include_unpaid else ""
+            out.append(Finding("paid counts equal closed counts", c.name, where, f"paid claims equal claims closed with{also} payment in every cell, so no open claim shows a payment"))
+    return out
+
+
+def loss_triangles(e: StandardExhibits, c: CoverageExhibits) -> list[Finding]:
+    t, out = c.triangles, []
+    for kind in ("", " loss"):
+        paid, incurred = t.get(f"paid{kind}"), t.get(f"incurred{kind}")
+        if _some(paid) and _some(incurred) and (cells := _cells(incurred, paid, lambda a, b: a < b - 0.5)):
+            out.append(Finding("loss triangles out of order", c.name, "Exhibit 7", f"incurred losses{'' if kind else ' with DCCE'} are below paid at {listed(cells)}", cells))
+            break
+    for k in ("paid", "incurred"):
+        parts = [t.get(f"{k}{x}") for x in ("", " loss", " dcce")]
+        if k == "incurred" and e.tracks_incurred_dcce is False:
+            parts[2] = t.get("paid dcce")  # with no reserves for DCCE, incurred DCCE is what was paid
+        if all(_some(x) for x in parts[:2]) and parts[2]:
+            if cells := _cells(parts[0], _add(parts[1], parts[2]), lambda a, b: abs(a - b) > 1.0):
+                out.append(Finding("loss triangles out of order", c.name, "Exhibit 7", f"{k} loss and DCCE is not {k} loss plus {'paid' if k == 'incurred' and e.tracks_incurred_dcce is False else k} DCCE at {listed(cells)}", cells, must_fix=True))
     return out
 
 
@@ -249,7 +267,7 @@ def trend_period(e: StandardExhibits, c: CoverageExhibits) -> list[Finding]:
     return [Finding("trend period", c.name, "Exhibits 5 and 8", f"the trend period is {p:.3f} years; dates and a {e.term_months:g} month term give {want:.3f}", size=abs(want - p), must_fix=True)]
 
 
-CHECKS = (claim_counts, dcce, odd_amounts, exhibits_7_and_8, development, trend_credibility, current_level, trend_period, trend_choice)
+CHECKS = (claim_counts, loss_triangles, dcce, odd_amounts, exhibits_7_and_8, development, trend_credibility, current_level, trend_period, trend_choice)
 
 
 def state_checks(e: StandardExhibits) -> tuple[Finding, ...]:

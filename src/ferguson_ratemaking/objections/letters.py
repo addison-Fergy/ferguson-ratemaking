@@ -21,9 +21,10 @@ COVERAGE_WORDS: Mapping[str, str] = {
     "Coll": r"\bcollision\b|\bcoll\b|\bCL\b", "Rental": r"\brental(?: reimb\w*)?\b|\bRR\b", "Towing": r"\btowing\b|roadside|\bERS\b",
 }
 _HEAD = re.compile(r"^\s*(?:(?:for\s+)?coverage(?:/form/program)?\s*#?\s*\d+\s*[,:]\s*(?P<a>[^:\n]{1,60}?)\s*:?|(?P<b>(?:bodily injury|property damage|medical payments?|uninsured motorists?[^:\n]{0,25}|comprehensive|collision|rental[^:\n]{0,20}|towing[^:\n]{0,20}|BIPD|BI|PD|MED|MPC?|UM(?:BI|PD)?|COMP|COLL|CP|CL|RR)\s*:?))\s*$", re.I)
+_ABOUT = re.compile(r"^\s*(?:RE:\s*)?(?:Standard )?Exhibits? #?\d{1,2}(?:\s*(?:,|&|and)\s*\d{1,2})*\s*:?\s*$", re.I)
 _ITEM = re.compile(r"^\s*(?:\(?(?P<n>\d{1,2})[.)]\s*(?!\d)|\((?P<l>[a-h])\)\s+)(?P<rest>\S.*)?$")
 _NOISE = re.compile(r"^\s*(?:Objection Letter (?:Status|Date).*|Submitted Date.*|Respond By Date.*|Dear .*,?|Introduction:|Sincerely,?|Thank you\.?|Thanks\.?|SERFF Tracking #.*|State:\s.*|TOI/Sub-TOI:.*|Product Name:.*|Project Name/Number:.*|PDF Pipeline.*|\d{8}|- .*\((?:Supporting Document|Rate|Form)\))\s*$")
-_COURTESY = re.compile(r"^(?:thank(?:s| you)\b[^.]*\.\s*)?(?:however, to meet basic compliance for this filing, )?(?:please (?:see|respond to) the (?:attach(?:ed)? )?objections?.{0,60}|please see (?:the )?(?:attached )?(?:objection )?letter.{0,30})?$|^(?:rate template and standard exhibits|general) completion and reconciliation$|^per .{0,20}discussion.{0,60}following:?$", re.I | re.S)
+_COURTESY = re.compile(r"^(?:thank(?:s| you)\b[^.]*\.\s*)?(?:however, to meet basic compliance (?:for|with) this filing, )?(?:please (?:see|respond to) the (?:attach(?:ed)? )?(?:additional )?objections?.{0,60}|please see (?:the )?(?:attached )?(?:objection )?letter.{0,30})?$|^(?:rate template and standard exhibits|general) completion and reconciliation$|^please provide additional information listed below\.?$|^per .{0,20}discussion.{0,60}following:?$", re.I | re.S)
 _ASKS = re.compile(r"\?|\b(?:please|explain|provide|submit|update|revise|confirm|clarify|why|how|what)\b", re.I)
 _EXHIBIT = re.compile(r"\bexhibits?\s*#?\s*(\d{1,2}[A-C]?)((?:\s*(?:,|and|&|/|or)\s*(?:exhibits?\s*)?\d{1,2}\b(?!/))*)", re.I)
 _YEAR = re.compile(r"\((?:19|20)\d{3}, ?\d{2,3}\)|\b(?:19|20)\d\d[1-4]\b|\b20[0-3]\d\b(?!-\d)")
@@ -115,6 +116,10 @@ def read_letter(text: str, bank: Iterable[Topic] | None = None) -> tuple[Questio
             if h := _HEAD.match(line):
                 items.append((number, held, under))
                 under, number, held, last, inner = h["a"] or h["b"], "", [], 0, 0
+                continue
+            if _ABOUT.match(line) and any(x.strip() for x in held):  # "Exhibit 8" on a line of its own starts another subject
+                items.append((number, held, under))
+                number, held, inner = "", [line], 0
                 continue
             m = _ITEM.match(line)
             n = int(m["n"]) if m and m["n"] else 0

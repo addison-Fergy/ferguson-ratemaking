@@ -7,8 +7,9 @@ stay out of the letter. ``missing`` says what the run does not hold.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
-from typing import Callable, Mapping
+from typing import Callable, Mapping, Sequence
 
 import pandas as pd
 
@@ -142,6 +143,26 @@ def experience_credibility(s: Source, c: str) -> Evidence:
     return Evidence((f"{c}: {i.claims:,.0f} claims in {s.run.settings.years_for(c)} years,{zero} against {standard:,.0f} give {i.credibility:.1%} (square root rule).",), (f"Change, {c}",))
 
 
+def years_needed(claims: Sequence[float], full: float) -> int:
+    """Years of data for the rate, from each year's claims, oldest first (10 CCR 2642.6, as the Department's letters apply it).
+
+    The latest years up to the first that make the data fully credible, and at most three; more, up to six, only while
+    three are less than 25% credible. It gives the number filed for all 31 coverages of the four rate filings tested.
+    """
+    z = [min(1.0, math.sqrt(sum(claims[-k:]) / full)) for k in range(1, min(len(claims), 6) + 1)]
+    whole = next((k for k, x in enumerate(z[:3], 1) if x >= 1.0), None)
+    return whole or next((k for k, x in enumerate(z, 1) if k >= 3 and x >= 0.25), len(z))
+
+
+def years(s: Source, c: str) -> Evidence:
+    full = float(s.run.choices["full credibility claims"].value)
+    claims = [u.claims for u in s.run[f"ultimates/{c}"]]
+    z = [min(1.0, math.sqrt(sum(claims[-k:]) / full)) for k in range(1, min(len(claims), 6) + 1)]
+    used, need = s.run.settings.years_for(c), years_needed(claims, full)
+    lines = [f"{c}: this filing uses {used} years. Credibility by number of years: " + ", ".join(f"{k} {x:.0%}" for k, x in enumerate(z, 1)) + "."]
+    return Evidence(tuple(lines), (f"Change, {c}",), missing=() if used == need else (f"why {{c}} uses {used} years, where the rule on credibility gives {need}",))
+
+
 def trend_credibility(s: Source, c: str) -> Evidence:
     t, view = s.run[f"trend/{c}"], s.run[f"growth/{c}"]
     o = next((o for o in (view.options if view is not None else ()) if o.label == t.label), None)
@@ -173,7 +194,7 @@ def exhibits_7_and_8(s: Source, c: str) -> Evidence:
 
 
 def claim_checks(s: Source, c: str) -> Evidence:
-    kinds = ("claim counts out of order", "paid counts equal closed counts", "closed claims without dollars", "negative amounts", "no dcce shown", "incurred dcce equals paid dcce", "development at the last age")
+    kinds = ("claim counts out of order", "loss triangles out of order", "paid counts equal closed counts", "closed claims without dollars", "negative amounts", "no dcce shown", "incurred dcce equals paid dcce", "development at the last age")
     off = s.about(kinds, c)
     paid = s.exhibits is not None and any("paid count" in e.triangles for e in s.exhibits.coverages)
     missing = () if paid else ("the paid claim count triangle, which the run does not hold: check it in the filled workbook",)
@@ -295,7 +316,7 @@ def samples(s: Source, c: str) -> Evidence:
 
 
 EVIDENCE: Mapping[str, Callable[[Source, str], Evidence]] = {
-    "growth": growth, "development": development, "claim history": claim_history, "experience credibility": experience_credibility, "trend credibility": trend_credibility,
+    "growth": growth, "development": development, "claim history": claim_history, "experience credibility": experience_credibility, "years": years, "trend credibility": trend_credibility,
     "exhibits 7 and 8": exhibits_7_and_8, "claim checks": claim_checks, "rate history": rate_history, "premium": premium, "range": permitted, "catastrophe": catastrophe,
     "periods": periods, "fees": fees, "impact": impact, "base rates": base_rates, "factors": factors, "package": package, "samples": samples,
 }
@@ -318,5 +339,5 @@ def judgments(topic_id: str, run: FilingRun, coverage: str) -> tuple[str, ...]:
     return tuple(n for k in topic(topic_id).choices for n in ((k,) if k in run.choices else (f"{k}/{coverage}",)) if n in run.choices)
 
 
-__all__ = ["EVIDENCE", "WHOLE", "Evidence", "Source", "by_year", "general", "judgments", "reason", "ultimates"]
+__all__ = ["EVIDENCE", "WHOLE", "Evidence", "Source", "by_year", "general", "judgments", "reason", "ultimates", "years_needed"]
 
