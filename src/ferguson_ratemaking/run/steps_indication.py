@@ -8,7 +8,8 @@ from typing import Any, Mapping, Sequence
 import pandas as pd
 
 from ..credibility import credibility_weighted, square_root_credibility
-from ..data.aggregate import premium_by_period, year_lag, year_of
+from ..california import trend_period
+from ..data.aggregate import premium_by_period, year_lag, year_of, year_start
 from ..data import summary as totals
 from ..indication import ExperienceYear, loss_ratio_indicated_change, loss_ratio_indication
 from ..timeutil import year_fraction
@@ -18,7 +19,7 @@ from .methods import california, pure_premium
 from .results import CoverageIndication, Expenses
 from .settings import DETAIL, ExpenseRule, Sources
 from .growth import is_quarterly
-from .steps_experience import _for
+from .steps_experience import _for, _past_terms, term_mix
 
 
 def _total_premium(g: Mapping[str, Any], sources: Sources, begins: int = 1) -> pd.DataFrame:
@@ -247,7 +248,14 @@ def _outside_loads(c: str):
     return step
 
 
-def _indication(c: str, method: str = "loss ratio", fees: bool = False):
+def average_term(g: Any, detail: bool) -> float:
+    """Average policy term in years, over the policies sold where the data shows them. California trends to it, in whole months as its template asks."""
+    t = g["policy_transactions"] if detail else None
+    mix = _past_terms(g) if t is None else term_mix(getattr(t, "frame", t))
+    return round(float(sum(months * share for months, share in mix.items()))) / 12.0
+
+
+def _indication(c: str, method: str = "loss ratio", fees: bool = False, detail: bool = False):
     def step(g: Mapping[str, Any]) -> CoverageIndication:
         term, life = g["settings.term_months"] / 12, g["settings.in_effect_months"] / 12
         start = year_fraction(g["settings.effective"])
@@ -257,6 +265,16 @@ def _indication(c: str, method: str = "loss ratio", fees: bool = False):
         ult = {u.year: u for u in g[f"ultimates/{c}"]}
         years = [y for y in sorted(ult) if y in prem.index and prem.earned_premium[y] > 0][-_count_of_years(g, c) :]
         middle = 0.5 - year_lag(g["settings.year_begins"])  # of a year, from January 1 of the year it is named for
+        # how long losses and premium grow, from a year of experience to the new rates
+        grow_loss = lambda y: max(to_loss - (y + middle), 0.0)
+        grow_prem = lambda y: max(to_prem - (y + middle - term / 2), 0.0)
+        if method == "california":  # the Department counts days, the same for both
+            begins = g["settings.year_begins"]
+            last = int(year_of(pd.Series([pd.Timestamp(g["settings.valuation"])]), begins)[0])
+            first = g["settings.trend_period"]
+            if first is None:
+                first = trend_period(g["settings.effective"], (year_start(last + 1, begins) - pd.Timedelta(days=1)).date(), average_term(g, detail), life)
+            grow_loss = grow_prem = lambda y: max(first + last - y, 0.0)
         fee = g[f"fees/{c}"] if fees else {}
         if fees and set(years) - set(fee):
             raise ValueError(f"the fees have nothing for {', '.join(map(str, sorted(set(years) - set(fee))))}; give a zero if there were none")
@@ -273,10 +291,10 @@ def _indication(c: str, method: str = "loss ratio", fees: bool = False):
                     y,
                     float(prem.earned_premium[y]),
                     level.get(y, 1.0),
-                    trend_factor(ptrend, max(to_prem - (y + middle - term / 2), 0.0)),
+                    trend_factor(ptrend, grow_prem(y)),
                     u.reported if u.reported else u.selected,
                     shown,
-                    trend_factor(trend, max(to_loss - (y + middle), 0.0)),
+                    trend_factor(trend, grow_loss(y)),
                     1.0 + ulae,
                     fee.get(y, 0.0),
                 )
@@ -365,13 +383,28 @@ def _filed(c: str):
     return step
 
 
+def coverage_weights(g: Any, coverages: Sequence[str]) -> dict[str, float]:
+    """What coverages are combined with: the latest year's premium at current rates.
+
+    California's application combines them with that premium trended to the new
+    rates and with fees added ("adjusted earned premium"), so a run under its
+    formula does too.
+    """
+    out = {}
+    for c in coverages:
+        i = g[f"indication/{c}"]
+        out[c] = (
+            float(i.exhibit.years[-1].projected_premium)
+            if i.permitted is not None
+            else float(g[f"premium/{c}"].earned_premium.iloc[-1] * list(g[f"on-level/{c}"].value.values())[-1])
+        )
+    return out
+
+
 def _overall(coverages: Sequence[str]):
     def step(g: Mapping[str, Any]) -> dict[str, float]:
-        """Changes weighted by the latest year's premium at current rates."""
-        w = {
-            c: g[f"premium/{c}"].earned_premium.iloc[-1] * list(g[f"on-level/{c}"].value.values())[-1]
-            for c in coverages
-        }
+        """Changes weighted by ``coverage_weights``."""
+        w = coverage_weights(g, coverages)
         total = sum(w.values())
         return {
             "indicated": sum(w[c] * g[f"indication/{c}"].indicated_change for c in coverages) / total,

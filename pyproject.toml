@@ -7,7 +7,9 @@ requires-python = ">=3.11"
 dependencies = ["numpy", "pandas", "scipy"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "hypothesis>=6", "ruff"]
+dev = ["pytest>=8", "hypothesis>=6", "ruff", "ferguson-ratemaking[documents]"]
+# state forms, Word write-ups and Excel exhibits (ferguson_ratemaking.forms, ferguson_ratemaking.documents)
+documents = ["lxml", "openpyxl", "python-docx"]
 # kept so older install commands work; the basic install covers both, except reading Excel files
 fast = ["numpy"]
 data = ["numpy", "pandas", "scipy", "openpyxl"]
@@ -29,6 +31,7 @@ where = ["src"]
 "ferguson_ratemaking.synth" = ["templates/*.json", "carriers/*.json", "data/*"]
 "ferguson_ratemaking.exhibits" = ["*.json"]
 "ferguson_ratemaking.objections" = ["*.json"]
+"ferguson_ratemaking.run" = ["data/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

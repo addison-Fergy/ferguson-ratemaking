@@ -25,6 +25,7 @@ from ..modeling.model import RatingModel
 from ..plan.tables import Band
 from .approvals import Approval
 from .choices import Choice, Pick, Selected
+from .context import Context
 from .factors import FactorStudy
 from .filing import ExpenseRule, FilingRun, LogEntry, Settings
 from . import methods
@@ -57,7 +58,7 @@ def save_run(run: FilingRun, folder: str | Path) -> Path:
         "tables": tables, "current_plan": None if run.current_plan is None else serialize.to_dict(run.current_plan),
         "new_plan": None if run.new_plan is None else serialize.to_dict(run.new_plan), "new_factors": serialize.to_dict(new), "studies": [_encode(s) for s in run.studies], "models": {k: m.to_dict() for k, m in run.models.items()},
         "extra_checks": [c.to_dict() for c in run.extra_checks],
-        "replaced_steps": [s.name for s in run.replace_steps], "approvals": [vars(a) for a in run.approvals], "log": [vars(e) for e in run.log],
+        "replaced_steps": [s.name for s in run.replace_steps], "approvals": [vars(a) for a in run.approvals], "context": [vars(x) for x in run.context], "log": [vars(e) for e in run.log],
         "results": run.output_hashes(), "headline": {k: float(v) for k, v in run["overall change"].items()},
     }
     # written last, so a folder with run.json is always complete
@@ -90,7 +91,7 @@ def load_run(folder: str | Path, *, replace_steps: Sequence[Step] = (), cache: C
         new_plan=None if d.get("new_plan") is None else serialize.from_dict(d["new_plan"]), new_factors=serialize.from_dict(d["new_factors"]).tables, studies=[_decode(s) for s in d.get("studies", ())],
         models={k: RatingModel.from_dict(m) for k, m in d.get("models", {}).items()}, approvals=[Approval(**a) for a in d.get("approvals", ())],
         extra_checks=[Check.from_dict(c) for c in d["extra_checks"]],
-        replace_steps=replace_steps, cache=cache, log=[LogEntry(**e) for e in d["log"]])
+        replace_steps=replace_steps, cache=cache, context=[Context(**_tuples(x)) for x in d.get("context", ())], log=[LogEntry(**_tuples(e)) for e in d["log"]])
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,10 @@ def replay(folder: str | Path, *, replace_steps: Sequence[Step] = ()) -> Replay:
     now = load_run(folder, replace_steps=replace_steps).output_hashes()
     differs = tuple(k for k in dict.fromkeys([*d["results"], *now]) if d["results"].get(k) != now.get(k))
     return Replay(not differs, differs, d["engine"], engine_version())
+
+
+def _tuples(d: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: tuple(v) if isinstance(v, list) else v for k, v in d.items()}
 
 
 # ---- plain data ------------------------------------------------------------------

@@ -331,8 +331,8 @@ def p7(tr: Truth, out: Path, pieces: pd.DataFrame, inc: pd.DataFrame, pe_y: pd.D
     lc.insert(0, "bureau", "Synthetic Rating Bureau (fictional)")
     lc.to_csv(out / "bureau_loss_costs.csv", index=False)
     tr.fin.summary.to_csv(out / "carrier_expenses_by_year.csv", index=False)
-    exp = inc[inc.cat_event.fillna("") == ""].groupby(["accident_year", "coverage"]).agg(
-        incurred_loss_dcc=("incurred_loss", "sum"), reported_claims=("claim_id", "size")).reset_index()
+    exp = inc[inc.cat_event.fillna("") == ""].assign(both=lambda d: d.incurred_loss + d.incurred_dcc).groupby(["accident_year", "coverage"]).agg(
+        incurred_loss_dcc=("both", "sum"), reported_claims=("claim_id", "size")).reset_index()
     exp.to_csv(out / "carrier_experience.csv", index=False)
     pe_y.to_csv(out / "carrier_premium_exposure.csv", index=False)
     return lc

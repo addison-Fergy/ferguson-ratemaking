@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Sequence
 
+import pandas as pd
 
 from ..capping import dislocation
 from ..plan.balance import rebalance
+from ..plan.charged import NAME as CHARGED, ChargedCheck, check_charged
 from ..plan.model import Plan
 from .factors import EXPERIENCE, FactorSelection, FactorStudy, factor_evidence, select_factors
 from .results import Impact
@@ -20,6 +22,7 @@ from .graph import Step
 from .growth import CALIFORNIA_WINDOWS
 from .steps_experience import (
     _checks,
+    _reports,
     _gate,
     _premium,
     _premium_totals,
@@ -80,6 +83,23 @@ def factor_steps(studies: Sequence[FactorStudy]) -> list[Step]:
     return out
 
 
+def _manual_check(g: Mapping[str, Any]) -> ChargedCheck:
+    """The manual against the premiums charged, for policies rated since the last rate change."""
+    r, plan = g["rate_changes"], g["current plan"]
+    r = r[r.effective_date < pd.Timestamp(g["settings.effective"])]
+    days = [d for d in (r.effective_date.max(), plan.effective_new, *((r.renewal_date.max(),) if "renewal_date" in r else ()), plan.effective_renewal) if d is not None and d == d]
+    return check_charged(plan, g["book"], g["charged_premium"], since=max(map(pd.Timestamp, days)) if days else None)
+
+
+def _manual_gate(g: Mapping[str, Any]) -> str:
+    """New rates are not built on a manual that does not give today's premiums."""
+    check: ChargedCheck = g["rate manual check"]
+    reason = (g["settings.accepted"] or {}).get(CHARGED, "")
+    if check.status == "differs" and not reason:
+        raise ValueError(f"the rate manual does not give the premiums customers are charged: {check.message}. Fix the manual, or accept '{CHARGED}' with a reason")
+    return reason if check.status == "differs" else ""
+
+
 def _proposed(coverages: Sequence[str], studied: Sequence[str] = ()):
     def step(g: Mapping[str, Any]) -> tuple[Plan, Impact]:
         current: Plan = g["current plan"]
@@ -103,16 +123,21 @@ def _proposed(coverages: Sequence[str], studied: Sequence[str] = ()):
 
 
 def filing_steps(
-    s: Settings, has_plan: bool, sources: Sources = DETAIL, studies: Sequence[FactorStudy] = ()
+    s: Settings, has_plan: bool, sources: Sources = DETAIL, studies: Sequence[FactorStudy] = (), reports: Sequence[str] = ()
 ) -> list[Step]:
     data = sources.tables
     detail = sources.detail
     rule = CALIFORNIA_WINDOWS if s.method == "california" else None
     steps = [
+        *(
+            (Step("report comparison", _reports(data, reports), (*data, *reports, "report definitions", "settings.valuation", "settings.year_begins"), "Summary reports against the detail"),)
+            if reports
+            else ()
+        ),
         Step(
             "data checks",
             _checks,
-            (*data, "rate_changes", *(("expenses",) if sources.expenses else ()), "extra checks", "loading exceptions", "settings.valuation", "settings.year_begins"),
+            (*data, "rate_changes", *(("expenses",) if sources.expenses else ()), *(("charged_premium",) if sources.charged else ()), *(("report comparison",) if reports else ()), "extra checks", "loading exceptions", "settings.valuation", "settings.year_begins"),
             "Data checks",
         ),
         Step("data accepted", _gate, ("data checks", "settings.accepted"), "Data checks"),
@@ -309,7 +334,7 @@ def filing_steps(
             ),
             Step(
                 f"indication/{c}",
-                _indication(c, s.method, sources.fees),
+                _indication(c, s.method, sources.fees, sources.premium == "detail"),
                 (
                     f"premium/{c}",
                     f"on-level/{c}",
@@ -331,7 +356,7 @@ def filing_steps(
                     *(
                         k("fixed expense", "fixed expense trend", "outside pure premium")
                         if s.method == "pure premium"
-                        else ("settings.california",)
+                        else ("settings.california", "settings.valuation", "settings.trend_period", "settings.past_terms", *(("policy_transactions",) if sources.premium == "detail" else ()))
                         if s.method == "california"
                         else ()
                     ),
@@ -347,6 +372,11 @@ def filing_steps(
     steps += factor_steps(studies)
     if has_plan:
         studied = [x.table for x in studies]
+        if sources.charged:
+            steps += [
+                Step("rate manual check", _manual_check, ("current plan", "book", "charged_premium", "rate_changes", "settings.effective"), "Rate manual check"),
+                Step("rate manual accepted", _manual_gate, ("rate manual check", "settings.accepted"), "Rate manual check"),
+            ]
         steps.append(
             Step(
                 "proposed plan",
@@ -357,6 +387,7 @@ def filing_steps(
                     "new factors",
                     *(f"factors/{t}" for t in studied),
                     "book",
+                    *(("rate manual accepted",) if sources.charged else ()),
                     *(f"filed rate/{c}" for c in s.coverages),
                 ),
                 "Proposed rating plan",

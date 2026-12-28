@@ -49,7 +49,8 @@ def test_the_california_run_gives_the_departments_own_answers(name, coverage):
     q = California(date.fromisoformat(t["prior_effective"]), t["EffStd_Final"], t["Yield"], t["FIT_Inv"], t["FIT_UW"], t["ResRatio_Loss"], t["ResRatio_UPR"], t["SurplusRatio"],
                    t["LevFact_Final"], t["ROR_Max"], t["ROR_Min"])
     effective = date.fromisoformat(t["proposed_effective"])
-    s = Settings((coverage,), date(effective.year - 1, 12, 31), effective, years=3, method="california", california={coverage: q})
+    s = Settings((coverage,), date(effective.year - 1, 12, 31), effective, years=3, method="california", california={coverage: q},
+                 trend_period=year_fraction(effective) - (effective.year - 1) + 0.5)  # as from_exhibit counts it
     years = [effective.year - 4 + i for i in use]
     # the run applies its own premium trend, so take it out of the template's trended premium first
     ptrend = t["Prem_Trend"][3]
@@ -137,7 +138,8 @@ def test_each_load_moves_the_indication_by_its_own_size(run):
 
 
 def test_california_in_the_run(run, tmp_path):
-    new = run.with_settings(method="california", california={c: Q for c in COVERAGES})
+    # the same trend period as the other method, so only the formula differs
+    new = run.with_settings(method="california", california={c: Q for c in COVERAGES}, trend_period=year_fraction(run.settings.effective) - 2025 + 0.5)
     i = new["indication/PD"]
     assert i.permitted.minimum < i.permitted.maximum == pytest.approx(i.credibility_weighted_change)
     # unallocated expense is inside the efficiency standard, so losses leave it out

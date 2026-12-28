@@ -110,7 +110,7 @@ def test_the_package_list_sets_the_states_documents_beside_the_engines(run, appr
     assert by["exhibit 7"].status == "numbers ready" and len(by["exhibit 7"].exhibits) == 2 * len(COVERAGES)
     assert by["exhibit 2"].exhibits == ("Rate history",) and by["exhibit 3"].exhibits == ("Policy terms",)
     assert by["affidavit"].status == "to do" and by["affidavit"].next == "sign"
-    assert by["exhibit 15"].status == "confirm" and by["exhibit 13"].status == "not needed"
+    assert by["exhibit 15"].document.title == "Rate Classification Relativities" and by["exhibit 13"].status == "not needed"
     assert by["class plan application"].status == "not needed" and by["model forms"].status == "not needed"
     assert {e.document.id: e for e in contents(run, pack, also=["variance"], supplied=["affidavit"])}["exhibit 13"].status == "to do"
     # a changed factor calls for the class plan too
@@ -129,6 +129,10 @@ def test_every_list_has_its_source_and_only_names_documents_the_engine_can_make(
         for d in docs:
             assert d.source and d.url.startswith("https://") and d.asks
             assert d.confirmed or d.note
+    assert not any(e.missing for e in contents(run, pack) if e.document.id in ("exhibit 2", "exhibit 7", "exhibit 8", "exhibit 19"))
+    q = California(date(2025, 1, 1), 0.36, 0.036, 0.193, 0.21, 1.07, 0.33, 1.15, 0.86, 0.082, -0.06)  # its numbered exhibits come with its method
+    run = run.with_settings(method="california", california={c: q for c in COVERAGES})
+    pack = package(run, maximum_increase=0.05)
     bad = {e.document.id: e.missing for e in contents(run, pack, also=["factor change", "rule change"]) if e.missing and e.document.id != "class plan exhibit 6"}
     assert bad == {}
     with pytest.raises(UnknownRequirement, match="has to be researched"):

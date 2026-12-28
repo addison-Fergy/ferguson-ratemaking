@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -38,6 +38,7 @@ class Impact:
     capped: np.ndarray  # what renewals would pay under the cap; equals proposed without one
     effects: Mapping[str, np.ndarray]  # by driver: proposed / current - 1 with only that change
     not_priced: int
+    by_coverage: Mapping[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)  # current and proposed premium of the same policies
 
     @property
     def change(self) -> np.ndarray:
@@ -113,7 +114,8 @@ def policy_impact(
             for e in effects.values():
                 product *= 1.0 + e
             effects["rating rules"] = b / a / product - 1.0
-    return Impact(current_plan, proposed_plan, book, np.flatnonzero(counted), a, b, capped, effects, int((~counted).sum()))
+    return Impact(current_plan, proposed_plan, book, np.flatnonzero(counted), a, b, capped, effects, int((~counted).sum()),
+                  {c: (np.nan_to_num(now.coverage_premium[c])[counted], np.nan_to_num(new.coverage_premium[c])[counted]) for c in now.coverage_premium if c in new.coverage_premium})
 
 
 # ---- dislocation -----------------------------------------------------------------
@@ -167,7 +169,7 @@ def dislocation_exhibit(impact: Impact, *, capped: bool = False, width: float = 
     cols = [Column("band", "Change", "text"), Column("policies", "Policies", adds=True), Column("share", "Share", "percent", 1),
             Column("current", "Current premium", "money", adds=True), Column("proposed", "Proposed premium", "money", adds=True),
             Column("average", "Average change", "percent", 1), Column("dollars", "Average dollars", "money"), Column("reason", "Most common reason", "text")]
-    notes = [f"largest increase {change.max():+.1%}, largest decrease {change.min():+.1%}",
+    notes = [_ends(float(change.min()), float(change.max())),
              "a policy's reason is the one table whose change, on its own, moves its premium most in the direction it moved"]
     if impact.not_priced:
         notes.append(f"{impact.not_priced} policies could not be priced on both plans and are left out")
@@ -175,6 +177,17 @@ def dislocation_exhibit(impact: Impact, *, capped: bool = False, width: float = 
                    total={"share": 1.0, "average": b / a - 1.0, "dollars": (b - a) / len(change)}, footnotes=notes,
                    total_facts={"policies": "policies in force", "current": "in-force premium, current", "proposed": f"in-force premium, proposed {kind}",
                                 "average": f"overall rate impact, {kind}"})
+
+
+def _ends(low: float, high: float) -> str:
+    """The two ends of the changes, named for what they are."""
+    if low > 0:
+        return f"every policy goes up, from {low:+.1%} to {high:+.1%}"
+    if high < 0:
+        return f"every policy goes down, from {high:+.1%} to {low:+.1%}"
+    up = f"largest increase {high:+.1%}" if high > 0 else "no policy goes up"
+    down = f"largest decrease {low:+.1%}" if low < 0 else "no policy goes down"
+    return f"{up}, {down}"
 
 
 def driver_exhibit(impact: Impact, top: int = 5) -> Exhibit:

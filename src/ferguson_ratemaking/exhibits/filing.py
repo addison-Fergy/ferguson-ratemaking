@@ -14,6 +14,8 @@ from ..plan.balance import Rebalance, rebalance
 from ..plan.rater import rate
 from ..run.choices import Pick, Selected
 from ..run.filing import FilingRun, term_mix
+from ..run.steps_indication import coverage_weights
+from .california import premium_trend_exhibits, state_exhibits
 from .consistency import ConsistencyReport, Mismatch, check_consistency
 from .factors import FactorSupport, factor_support
 from .impact import Impact, SampleRisk, check_samples, dislocation_exhibit, driver_exhibit, policy_impact, sample_risks, sample_summary
@@ -24,8 +26,7 @@ Doc = Exhibit | Sequence[Statement]
 
 
 def _weights(run: FilingRun) -> dict[str, float]:
-    """Latest year's premium at current rates: what coverages are combined with."""
-    return {c: float(run[f"premium/{c}"].earned_premium.iloc[-1]) * list(run[f"on-level/{c}"].value.values())[-1] for c in run.settings.coverages}
+    return coverage_weights(run, run.settings.coverages)
 
 
 def facts(run: FilingRun) -> dict[str, Any]:
@@ -68,7 +69,7 @@ def summary_exhibit(run: FilingRun) -> Exhibit:
     return exhibit("Summary", "Summary of indicated and filed changes", cols,
                    [{"coverage": c} | {k: f[f"{n}/{c}"] for k, n in names.items()} for c in run.settings.coverages],
                    total={"indicated": f["overall indicated change"], "weighted": f["overall credibility weighted change"], "filed": f["overall filed change"]},
-                   footnotes=["overall changes are weighted by the latest year's premium at current rates"], facts={k: f"{n}/{{}}" for k, n in names.items()},
+                   footnotes=["overall changes are weighted by the latest year's premium at current rates" + (", trended and with fees, as the Department's application does" if run.settings.method == "california" else "")], facts={k: f"{n}/{{}}" for k, n in names.items()},
                    total_facts={"premium": "premium at current rates", "indicated": "overall indicated change", "weighted": "overall credibility weighted change",
                                 "filed": "overall filed change"})
 
@@ -195,7 +196,7 @@ def trend_exhibit(run: FilingRun, c: str) -> Exhibit:
     out = exhibit(f"Trend, {c}", f"Annual loss trend, {c}", [
         Column("points", "Fit", "text"), Column("frequency", "Frequency", "percent", 1), Column("fr2", "R-squared", "factor", 2), Column("severity", "Severity", "percent", 1),
         Column("sr2", "R-squared", "factor", 2), Column("premium", "Pure premium", "percent", 1)], [*rows, {"points": "selected", "premium": t.annual}], footnotes=[
-            f"selected: {t.label}", *([f"this coverage's own data gives {t.range[0]:.1%} to {t.range[1]:.1%} a year (95% range)"] if t.range else []), *(f"weak trend: {x}" for x in t.concerns)])
+            f"selected: {t.label}", *([f"this coverage's own data gives {t.range[0]:.1%} to {t.range[1]:.1%} a year (95% range)"] if t.range else []), *(f"weak trend: {x}" for x in t.concerns if run.growth_band(c) is None)])
     return replace(out, marks=(Mark(len(rows), "premium", f"loss trend/{c}"),))
 
 
@@ -382,7 +383,11 @@ def package(run: FilingRun, *, samples: int = 10, describe: Sequence[str] = (), 
     for s in run.studies:
         known |= {rate_fact(s.table, cells): v for cells, v in run[f"factors/{s.table}"].table.rows}
         known |= {"current " + rate_fact(t.name, cells): v for t in run.current_plan.tables if t.name == s.table for cells, v in t.rows}
+    ca = run.settings.method == "california"
+    if not ca:
+        out += [e for c in run.settings.coverages for e in premium_trend_exhibits(run, c)]
     if "proposed plan" not in run.graph.steps:
+        out += state_exhibits(run) if ca else ()
         return _finish(Package(run.id, tuple(out), None, None, (), known, None, {}))
     current, proposed = run.current_plan, run["proposed plan"][0]
     new = run.starting_plan
@@ -398,6 +403,7 @@ def package(run: FilingRun, *, samples: int = 10, describe: Sequence[str] = (), 
     if maximum_increase is not None or maximum_decrease is not None:
         out.append(dislocation_exhibit(impact, capped=True))
     out += [driver_exhibit(impact), sample_summary(worked)]
+    out += state_exhibits(run, r, impact, proposed) if ca else ()
     a, b, k = (float(x.sum()) for x in (impact.current, impact.proposed, impact.capped))
     known |= {"policies in force": len(impact.rows), "in-force premium, current": a, "in-force premium, proposed uncapped": b, "in-force premium, proposed capped": k,
               "overall rate impact, uncapped": b / a - 1, "overall rate impact, capped": k / a - 1}
