@@ -31,6 +31,8 @@ run.trend_options("PD")                       # every trend on offer, and the ch
 run.growth_options("PD")                      # each loss trend the state allows with its premium trend, and the change it gives
 run["growth/PD"].reasons                      # why the engine recommends one of them
 run = run.choose_growth("PD", "reported frequency and severity, 16 points", "actuary", "why")   # chooses both trends at once
+coverage_view(run, "PD")                      # all of that for one coverage, as plain data (run/coverage.py)
+run = run.add_context("Repairs moved to a cheaper network in March", "PD", "VP Claims", leaning="lower")   # what the data does not show yet
 run.review()                                  # every judgment, and who approved it
 package(run)                                  # the draft exhibits
 ```
@@ -41,11 +43,15 @@ package(run)                                  # the draft exhibits
 
 - **Steps.** A step has a name such as `indication/PD` and lists what it reads. `run/steps.py` lists them all. A step sees only what it names, so a change redoes only what depends on it.
 - **Choices.** Every judgment is a named choice with a value, a source and a reason. Nothing is judged silently: a default is marked as not reviewed.
-- **Weak trends wait for a person.** A run always gives a draft number. When the claims leave the yearly trend open by more than 3 points either way, or the last three years or the industry's trend sit more than 5 points from the engine's, `approve` and the final package refuse the engine's own trend until someone chooses one with a reason. This applies only where the other readings would move the overall change by 2 points or more; `run.small_concerns` lists the rest.
+- **Growth waits for a person.** A run always gives a draft number. For California personal auto, `run.growth_band` shows where growth and the change it calls for ended up eight times in ten after a recommendation like this one. Where that could move the overall change by 2 points or more, usually four or five coverages, `approve` and the final package wait until someone chooses a trend with a reason. The band is measured from the recommendation and does not move with the choice.
+- **Elsewhere, weak trends wait.** For other methods and lines (`Settings.line`) no past misses were measured. When the claims leave the yearly trend open by more than 3 points either way, or the last three years or the industry's trend sit more than 5 points from the engine's, `approve` and the final package refuse the engine's own trend until someone chooses one with a reason. This applies only where the other readings would move the overall change by 2 points or more; `run.small_concerns` lists the rest.
 - **Two trends.** Losses and premium both grow, and only the difference moves a rate. The premium trend is fitted from the premium table; send it by quarter. In California the two must use the same number of points, so choosing the loss trend moves the premium trend unless someone sets it.
 - **Years.** A year is named for the calendar year it ends in, and may start in any month. The loss triangles set the month.
 - **Runs never change.** `choose`, `with_settings` and `with_tables` give a new run that shares finished work with the old one.
-- **Errors stop the run.** Data errors must be fixed or accepted with a reason.
+- **Errors stop the run.** Data errors must be fixed or accepted with a reason. A repeated claim number can only be fixed; `run.without_repeated_claims` takes out exact copies.
+- **Two sources are compared.** Give a carrier's reports beside its detail, as `loss_report@reserving study` or `premium_report@finance`. A gap over 2% is an error, with its likely cause.
+- **The manual is proved.** Give `charged_premium`, what each policy in force pays. New base rates wait until the manual gives those premiums, or someone accepts the gap with a reason. Without the table the approval list says the manual was not checked.
+- **Who and why.** `run.decisions()` is the record for a file or an examiner; `run.history(item)` has every step that led there. A choice approved with no reason stops the final package.
 
 ## Where to change things
 
@@ -57,6 +63,8 @@ package(run)                                  # the draft exhibits
 | add a step or change what it reads | `run/steps.py` |
 | add a setting or a judgment | `run/settings.py` |
 | change how growth is fitted or recommended, or add a state's trend rule | `run/growth.py` |
+| refresh the band of past misses, or add filings to it | `run/data/past_misses.json` and `run/misses.py` |
+| add industry quarters | `run/data/industry_ca_personal_auto.csv` |
 | add an exhibit | `exhibits/filing.py` |
 | add a state rule or document list | `exhibits/state_requirements.json`, `exhibits/package_lists.json` |
 

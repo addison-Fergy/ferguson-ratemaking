@@ -78,6 +78,7 @@ class Settings:
     target_return: TargetReturn | None = None  # makes "target return" a choice for the profit provision
     # month accident years start in; None reads it from the loss triangles, and is January for detailed records
     year_begins: int | None = None
+    line: str = "personal auto"  # past growth misses are known for California personal auto only
     plan_changes: bool = True  # build the proposed plan when a rating plan and book are given
 
     def __post_init__(self) -> None:

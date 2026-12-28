@@ -26,6 +26,9 @@ class Approval:
     by: str
     when: str
     note: str = ""
+    shown: str = ""  # the value approved, in words
+    chosen_by: str = ""  # who made the choice that was approved
+    reason: str = ""  # and their reason
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,8 @@ class Review:
     by: str = ""
     when: str = ""
     note: str = ""
+    chosen_by: str = ""  # who made the choice as it stands; the engine's own starting points say so
+    reason: str = ""
 
     @property
     def approved(self) -> bool:
@@ -88,7 +93,8 @@ def _resolved(run: Any, name: str) -> tuple[Any, Any]:
         return {"development": d.selected, "tail": d.tail, "loss basis": value}[kind], (d.triangle, dict(d.averages))
     if kind == "loss trend":
         t = run[f"trend/{of}"]
-        return t.annual, t.data
+        notes = tuple(x.id for x in run.context if of in x.coverages)  # what the carrier knows is evidence too
+        return t.annual, (t.data, notes) if notes else t.data
     if kind == "on-level method":
         d = run[f"on-level/{of}"]
         return d.value, dict(d.alternatives)
@@ -122,17 +128,26 @@ def _shown(run: Any, name: str, value: Any) -> str:
             "new plan": getattr(value, "name", "")}.get(name, value if isinstance(value, str) else getattr(value, "name", ""))
 
 
+def _made(run: Any, name: str) -> tuple[str, str]:
+    """Who made the choice, and why. Items that are not choices have neither."""
+    c = run.choices.get(name)
+    if c is None:
+        return "", ""
+    return c.source, "; ".join(x for x in (c.rationale.strip(), *(f"{' / '.join(map(str, cells))}: {why}" for cells, _, why in getattr(c.value, "by_hand", ()) if why)) if x)
+
+
 def review(run: Any) -> tuple[Review, ...]:
     given = {a.item: a for a in run.approvals}
     out = []
     for name, (value, evidence) in items(run).items():
         a = given.get(name)
         shown = _shown(run, name, value)
+        by, why = _made(run, name)
         if a is None:
-            out.append(Review(name, value, shown, "open"))
+            out.append(Review(name, value, shown, "open", chosen_by=by, reason=why))
             continue
         status = "changed" if content_hash(value) != a.number else "evidence changed" if content_hash(evidence) != a.evidence else "approved"
-        out.append(Review(name, value, shown, status, a.by, a.when, a.note))
+        out.append(Review(name, value, shown, status, a.by, a.when, a.note, by, why))
     return tuple(out)
 
 
@@ -143,5 +158,5 @@ def approve(run: Any, names: list[str], by: str, when: str, note: str = "") -> t
     unknown = [n for n in names if n not in known]
     if unknown:
         raise KeyError(f"there is nothing called {', '.join(unknown)} to approve")
-    new = {n: Approval(n, content_hash(known[n][0]), content_hash(known[n][1]), by, when, note) for n in names}
+    new = {n: Approval(n, content_hash(known[n][0]), content_hash(known[n][1]), by, when, note, _shown(run, n, known[n][0]), *_made(run, n)) for n in names}
     return (*(a for a in run.approvals if a.item not in new), *new.values())

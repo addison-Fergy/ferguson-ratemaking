@@ -150,6 +150,9 @@ def blockers(run: FilingRun, pack: Package | None = None) -> tuple[str, ...]:
     choose = set(run.needs_choice)
     out = [f"{r.item} rests on too little data for the engine to choose; someone has to, with a reason" if r.item in choose
            else f"{r.item} {words[r.status].format(by=r.by)}" for r in run.review() if not r.approved or r.item in choose]
+    # factors have a check of their own below, on the rows that stray from the indication
+    out += [f"{d.item} was set to {d.value} by {d.chosen_by} and approved with no reason recorded" for d in run.decisions()
+            if d.status == "approved" and not d.explained and d.item not in choose and not d.item.startswith("factors/")]
     out += [f"the filed change for {c} is outside the range California permits" for c in run.not_permitted]
     if "proposed plan" in run.graph.steps:
         for c, change in run["proposed plan"][1].change_by_coverage.items():
@@ -179,8 +182,9 @@ class FinalPackage:
 
 
 def approval_exhibit(run: FilingRun) -> Exhibit:
-    return exhibit("Approvals", "Approvals", [Column("item", "Judgment", "text"), Column("value", "Value", "text"), Column("by", "Approved by", "text"), Column("when", "When", "text"), Column("note", "Note", "text")],
-                   [{"item": r.item, "value": r.shown, "by": r.by, "when": r.when, "note": r.note} for r in sorted(run.review(), key=lambda r: r.item)])
+    return exhibit("Approvals", "Approvals", [Column("item", "Judgment", "text"), Column("value", "Value", "text"), Column("chosen", "Chosen by", "text"), Column("reason", "Reason", "text"),
+                                                  Column("by", "Approved by", "text"), Column("when", "When", "text"), Column("note", "Note", "text")],
+                   [{"item": r.item, "value": r.shown, "chosen": r.chosen_by, "reason": r.reason, "by": r.by, "when": r.when, "note": r.note} for r in sorted(run.review(), key=lambda r: r.item)])
 
 
 def final_package(run: FilingRun, *, state: str = LAUNCH[0], line: str = LAUNCH[1], also: Iterable[str] = (), supplied: Iterable[str] = (), **options: Any) -> FinalPackage:

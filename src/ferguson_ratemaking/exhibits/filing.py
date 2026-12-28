@@ -195,7 +195,7 @@ def trend_exhibit(run: FilingRun, c: str) -> Exhibit:
     out = exhibit(f"Trend, {c}", f"Annual loss trend, {c}", [
         Column("points", "Fit", "text"), Column("frequency", "Frequency", "percent", 1), Column("fr2", "R-squared", "factor", 2), Column("severity", "Severity", "percent", 1),
         Column("sr2", "R-squared", "factor", 2), Column("premium", "Pure premium", "percent", 1)], [*rows, {"points": "selected", "premium": t.annual}], footnotes=[
-            f"selected: {t.label}", *([f"this coverage's own data gives {t.range[0]:.1%} to {t.range[1]:.1%} a year (95% range)"] if t.range else []), *(f"weak trend: {x}" for x in t.concerns)])
+            f"selected: {t.label}", *([f"this coverage's own data gives {t.range[0]:.1%} to {t.range[1]:.1%} a year (95% range)"] if t.range else []), *(f"weak trend: {x}" for x in t.concerns if run.growth_band(c) is None)])
     return replace(out, marks=(Mark(len(rows), "premium", f"loss trend/{c}"),))
 
 
