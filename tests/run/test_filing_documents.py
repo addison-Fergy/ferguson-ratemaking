@@ -67,6 +67,7 @@ def test_the_states_formulas_and_the_engine_agree(filing, run):
     assert all(f.altered() == () for f in filing.forms.values())
 
 
+@pytest.mark.skipif(calculator() is None, reason="needs LibreOffice")
 def test_too_few_years_for_a_thin_coverage_is_pointed_out(run):
     short = FilingRun(replace(run.settings, years=3), run.tables, current_plan=run.current_plan)
     form = ca_standard_exhibits.fill(BLANKS["standard exhibits"], short)
