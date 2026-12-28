@@ -1120,7 +1120,7 @@
    "stage": "actuarial",
    "patterns": [
     "!catastroph|exhibit 9\\b",
-    "\\bCAT\\b|non-?cat",
+    "\\bcat (load|loss|model|factor|paid|ratio)|non-?cat\\b",
     "(wildfire|hail|flood).{0,60}(load|loss|event)",
     "cat-to-non-?cat",
     "simple average method"
@@ -1140,7 +1140,7 @@
    ],
    "prevent": "Use California losses over the longest history held, state the definition, and list the events.",
    "answered": "Carriers added years, removed subrogation, or changed to an average the state accepts.",
-   "filings": 6,
+   "filings": 4,
    "examples": [
     {
      "filing": "PERR-133597619",
@@ -1994,7 +1994,7 @@
    ],
    "prevent": "Attach the model form and the validation, and state that no price optimization is used.",
    "answered": "Carriers sent the documents, often marked confidential.",
-   "filings": 4,
+   "filings": 6,
    "examples": [
     {
      "filing": "CALC-134242288",
