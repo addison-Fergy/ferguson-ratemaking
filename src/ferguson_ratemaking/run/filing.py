@@ -21,16 +21,20 @@ from typing import Any, Iterable, Mapping, Sequence
 import pandas as pd
 
 from ..data.checks import Check
+from ..data.repair import drop_repeated_claims
+from ..data.reports import is_report
 from ..data.schema import DataException, Loaded
 from ..plan.book import Book
 from ..plan.model import Plan
 from ..modeling.model import RatingModel
-from . import approvals as sign_off
-from .choices import Choice, Pick, Selected
+from . import approvals as sign_off, misses
+from .choices import DEFAULT, Choice, Pick, Selected
+from .context import Context, note as make_note
 from .factors import FactorStudy
 from .methods import TrendTest, check_inputs, separate_tests, trend_tests
 from .results import CoverageIndication, Development, Expenses, GrowthView, Impact, TrendChoice, UltimateYear
 from .growth import CALIFORNIA_WINDOWS
+from .misses import Band
 from .settings import ExpenseRule, Settings, Sources, standard_choices, year_begins
 from .compare import Comparison, compare, sensitivity
 from .steps import factor_steps, filing_steps
@@ -42,7 +46,9 @@ __all__ = [
     "compare",
     "Comparison",
     "Concern",
+    "Context",
     "CoverageIndication",
+    "Decision",
     "Development",
     "development_averages",
     "ExpenseRule",
@@ -77,6 +83,32 @@ UNKNOWN = 0.10  # how far a trend could be off when the data gives no other read
 class LogEntry:
     when: str
     what: str
+    action: str = ""  # chosen | approved | approval withdrawn | context added | context withdrawn, or blank for a change of data or settings
+    items: tuple[str, ...] = ()  # the judgments it touched
+    now: tuple[str, ...] = ()  # the value of each, in words
+    was: tuple[str, ...] = ()
+    by: str = ""
+    why: str = ""
+
+
+@dataclass(frozen=True)
+class Decision:
+    """One judgment as it stands: what was chosen in place of what, by whom and why, and who approved it."""
+
+    item: str
+    value: str
+    suggested: str  # the engine's starting point
+    chosen_by: str
+    reason: str
+    status: str  # approved | changed | evidence changed | open
+    approved_by: str = ""
+    approved_when: str = ""
+    note: str = ""
+
+    @property
+    def explained(self) -> bool:
+        """Whether someone who moved it, or approved it, said why. The engine's own starting points explain themselves."""
+        return bool(self.reason or self.note) or not self.chosen_by or self.chosen_by == DEFAULT
 
 
 class FilingRun:
@@ -99,6 +131,7 @@ class FilingRun:
         studies: Sequence[FactorStudy] = (),
         models: Mapping[str, RatingModel] | None = None,
         approvals: Sequence[sign_off.Approval] = (),
+        context: Sequence[Context] = (),
         extra_checks: Sequence[Check] = (),
         replace_steps: Sequence[Step] = (),
         cache: Cache | None = None,
@@ -116,7 +149,8 @@ class FilingRun:
             settings.method, settings.coverages, settings.california, settings.modeled_cat, settings.reinsurance
         )
         self.tables = dict(tables)
-        self.approvals = tuple(approvals)
+        self.reports = tuple(k for k in tables if is_report(k, self.sources.tables))
+        self.approvals, self.context = tuple(approvals), tuple(context)
         self.studies, self.models = tuple(studies), dict(models or {})
         self.current_plan, self.new_plan = current_plan, new_plan
         _check_studies(self.studies, self.models, self.starting_plan if current_plan is not None else None, new_factors)
@@ -141,7 +175,7 @@ class FilingRun:
                     f"the new and current plans must price the same coverages to measure a change; {', '.join(sorted(odd))} is in only one"
                 )
         has_plan = settings.plan_changes and current_plan is not None and book is not None
-        steps = {s.name: s for s in filing_steps(settings, has_plan, self.sources, self.studies)}
+        steps = {s.name: s for s in filing_steps(settings, has_plan, self.sources, self.studies, self.reports)}
         for s in self.replace_steps:
             steps[s.name] = s
         self.graph = Graph(list(steps.values()))
@@ -153,6 +187,7 @@ class FilingRun:
             e for t in tables.values() if isinstance(t, Loaded) for e in t.exceptions
         ) + _mismatched(tables, settings, self.sources)
         given["extra checks"] = self.extra_checks
+        given["report definitions"] = {k: tables[k].definitions for k in self.reports if isinstance(tables[k], Loaded)}
         if has_plan:
             given |= {
                 "current plan": current_plan,
@@ -168,6 +203,7 @@ class FilingRun:
             )
         self._given = given
         self._values: dict[str, Any] = {}
+        self._bands: dict[str, tuple[Band, Band]] = {}
         self._hashes: dict[str, str] = {}
         self.events: list[Event] = []
 
@@ -210,21 +246,62 @@ class FilingRun:
         return tuple(x for x in self._concerns if x.points is not None and x.points < MATERIAL)
 
     @cached_property
+    def shares(self) -> dict[str, float]:
+        """Each coverage's part of the latest year's premium at current rates."""
+        w = {c: float(self[f"premium/{c}"].earned_premium.iloc[-1]) * list(self[f"on-level/{c}"].value.values())[-1] for c in self.settings.coverages}
+        return {c: x / (sum(w.values()) or 1.0) for c, x in w.items()}
+
+    def growth_band(self, coverage: str) -> tuple[Band, Band] | None:
+        """Where growth net of premium, and the change it calls for, have ended up eight times in ten when the engine recommended a trend.
+
+        Both are measured from the recommended trend, whatever is chosen. None where no past misses were measured: another
+        method or line, or no trend to recommend.
+        """
+        s = self.settings
+        view: GrowthView | None = self[f"growth/{coverage}"] if misses.applies(s.method, s.line) else None
+        if view is None:
+            return None
+        if coverage not in self._bands:
+            best = next((o for o in view.options if o.label == view.recommended), None)
+            net = view.estimate_net if best is None else best.net
+            ahead = (pd.Timestamp(s.effective) - pd.Timestamp(s.valuation)).days / 365.25 + (s.in_effect_months + s.term_months) / 24
+            change = self._change_with(coverage, view.recommended, view.premium)
+            self._bands[coverage] = misses.band("growth", net, ahead), misses.band("level", change, ahead)
+        return self._bands[coverage]
+
+    def _change_with(self, coverage: str, loss: str, premium: str) -> float:
+        """The highest permitted change (or the indicated one, where no state sets a range) with this pair of trends."""
+        names = {f"loss trend/{coverage}", f"premium trend/{coverage}"}
+        kept = [c for c in self.choices.values() if c.name not in names]
+        i = self._with(f"trying {loss}", choices=[*kept, *_growth_pair(coverage, loss, premium, "trying")])[f"indication/{coverage}"]
+        return i.credibility_weighted_change if i.permitted is None else i.permitted.maximum
+
+    @cached_property
     def _concerns(self) -> tuple[Concern, ...]:
-        s, w = self.settings, {}
-        for c in s.coverages:
-            w[c] = float(self[f"premium/{c}"].earned_premium.iloc[-1]) * list(self[f"on-level/{c}"].value.values())[-1]
+        s = self.settings
         out, rest = [], []
         for c in s.coverages:
-            t, p, share = self[f"trend/{c}"], self[f"premium trend/{c}"], w[c] / (sum(w.values()) or 1.0)
+            t, p, share = self[f"trend/{c}"], self[f"premium trend/{c}"], self.shares[c]
             # from the middle of the years used to the middle of the year the new rates cover
             n = min(s.years_for(c), len(self[f"premium/{c}"]))
             years = max((pd.Timestamp(s.effective) - pd.Timestamp(s.valuation)).days / 365.25 + n / 2 + (s.in_effect_months + s.term_months) / 24, 1.0)
             moves = lambda a, b: share * abs(((1 + a) / (1 + b)) ** years - 1)
             start = t.annual if t.start is None else t.start
             others = t.others or (None,) * len(t.concerns)
-            out += [Concern(f"loss trend/{c}", m, moves(start + UNKNOWN if x is None else x, start)) for m, x in zip(t.concerns, others)]
-            if p.concerns and p.label != "none":
+            bands = self.growth_band(c)
+            if bands is not None:  # the size of the usual miss says more than a list of warnings
+                net, change = bands
+                out.append(
+                    Concern(
+                        f"loss trend/{c}",
+                        f"past recommendations like this one put growth net of premium anywhere from {net.low:+.0%} to {net.high:+.0%} a year, "
+                        f"and the change it calls for from {change.low:+.0%} to {change.high:+.0%}, eight times in ten",
+                        share * max(change.high - change.centre, change.centre - change.low),
+                    )
+                )
+            else:
+                out += [Concern(f"loss trend/{c}", m, moves(start + UNKNOWN if x is None else x, start)) for m, x in zip(t.concerns, others)]
+            if bands is None and p.concerns and p.label != "none":
                 far = p.annual + UNKNOWN / 2 if p.range is None else max(p.range, key=lambda x: abs(x - p.annual))
                 out += [Concern(f"premium trend/{c}", m, moves(far, p.annual)) for m in p.concerns]
             if not self._allowed(c):
@@ -256,14 +333,12 @@ class FilingRun:
             raise ValueError(f"no trend can be fitted for {coverage}")
         rows = [(o.label, f"{o.points} points", o.loss, o.premium, o.net, o.credibility) for o in sorted(view.options, key=lambda o: o.net)]
         rows = rows or [(view.recommended, view.premium, view.estimate_loss, view.estimate_premium, view.estimate_net, None)]
-        names, out = {f"loss trend/{coverage}", f"premium trend/{coverage}"}, []
-        kept = [c for c in self.choices.values() if c.name not in names]
+        out = []
         now = self[f"trend/{coverage}"].label, self[f"premium trend/{coverage}"].label
         for label, with_it, loss, premium, net, z in rows:
-            i = self._with(f"trying {label}", choices=[*kept, *_growth_pair(coverage, label, with_it, "trying")])[f"indication/{coverage}"]
             out.append(
                 {"trend": label, "premium trend": with_it, "loss": loss, "premium": premium, "net": net, "credibility": z}
-                | {"change": i.credibility_weighted_change if i.permitted is None else i.permitted.maximum}
+                | {"change": self._change_with(coverage, label, with_it)}
                 | {"recommended": label == view.recommended, "chosen": (label, with_it) == now}
             )
         return out
@@ -274,9 +349,10 @@ class FilingRun:
         offered = {} if view is None else {o.label: f"{o.points} points" for o in view.options} or {view.recommended: view.premium}
         if label not in offered:
             raise ValueError(f"'{label}' is not an allowed trend for {coverage}; choose from {', '.join(offered)}")
-        names = {f"loss trend/{coverage}", f"premium trend/{coverage}"}
+        names = (f"loss trend/{coverage}", f"premium trend/{coverage}")
         return self._with(
             f"growth/{coverage}: {label} by {source}" + (f" ({rationale})" if rationale else ""),
+            _entry("chosen", names, (label, offered[label]), tuple(_show(self.choices[n].value) for n in names), source, rationale),
             choices=[*(c for c in self.choices.values() if c.name not in names), *_growth_pair(coverage, label, offered[label], source, rationale)],
         )
 
@@ -319,6 +395,7 @@ class FilingRun:
                 {k: self._hashes[k] for k in sorted(self._given)},
                 {k: (c.source, c.rationale) for k, c in sorted(self.choices.items())},
                 *([self.approvals] if self.approvals else []),
+                *([[x.id for x in self.context]] if self.context else []),
             ]
         )[:16]
 
@@ -346,20 +423,60 @@ class FilingRun:
                 f"{', '.join(waiting)}: the data is too weak to approve the engine's own trend ({why}). "
                 "Choose one with a reason first; trend_options shows what each would do"
             )
+        approvals = sign_off.approve(self, names, by, self._clock(), note)
+        given = {a.item: a for a in approvals}
         return self._with(
             f"approved by {by}: {', '.join(names)}" + (f" ({note})" if note else ""),
-            approvals=sign_off.approve(self, names, by, self._clock(), note),
+            _entry("approved", names, tuple(given[n].shown for n in names), (), by, note),
+            approvals=approvals,
         )
 
     def withdraw_approval(self, items: str | Sequence[str], by: str, reason: str = "") -> "FilingRun":
         names = {items} if isinstance(items, str) else set(items)
+        gone = sorted(a.item for a in self.approvals if a.item in names)
+        shown = {a.item: a.shown for a in self.approvals}
         return self._with(
             f"approval withdrawn by {by}: {', '.join(sorted(names))}" + (f" ({reason})" if reason else ""),
+            _entry("approval withdrawn", gone, (), tuple(shown[n] for n in gone), by, reason),
             approvals=tuple(a for a in self.approvals if a.item not in names),
         )
 
+    def decisions(self) -> tuple[Decision, ...]:
+        """The record for a file or an examiner: every judgment, what the engine started from, who chose and approved it, and why."""
+        start = {c.name: _show(c.value) for c in standard_choices(self.settings, sources=self.sources)} | {f"factors/{s.table}": _show(s.default) for s in self.studies}
+        return tuple(
+            Decision(r.item, r.shown, start.get(r.item, ""), r.chosen_by, r.reason, r.status, r.by, r.when, r.note) for r in self.review()
+        )
+
+    def history(self, item: str) -> tuple[LogEntry, ...]:
+        """Everything done to one judgment, oldest first, including choices and approvals that no longer stand."""
+        return tuple(e for e in self.log if item in e.items)
+
+    # ---- what the carrier knows ----
+    def add_context(self, text: str, coverages: str | Sequence[str], by: str, *, leaning: str = "", source: str = "") -> "FilingRun":
+        """Put something the data does not show beside the growth of these coverages. No number moves; an approval of their loss trend reopens."""
+        names = (coverages,) if isinstance(coverages, str) else tuple(coverages)
+        new = make_note(text, names, by, self._clock(), leaning, source, self.settings.coverages)
+        if new.id in {x.id for x in self.context}:
+            raise ValueError("this note is already there")
+        return self._with(
+            f"context for {', '.join(new.coverages)} by {by}: {new.text}" + (f" ({source})" if source else ""),
+            _entry("context added", tuple(f"loss trend/{c}" for c in new.coverages), (new.text,) * len(new.coverages), (), by, source),
+            context=(*self.context, new),
+        )
+
+    def withdraw_context(self, note_id: str, by: str, reason: str = "") -> "FilingRun":
+        old = next((x for x in self.context if x.id == note_id), None)
+        if old is None:
+            raise KeyError(f"there is no note '{note_id}'")
+        return self._with(
+            f"context withdrawn by {by}: {old.text}" + (f" ({reason})" if reason else ""),
+            _entry("context withdrawn", tuple(f"loss trend/{c}" for c in old.coverages), (), (old.text,) * len(old.coverages), by, reason),
+            context=tuple(x for x in self.context if x.id != note_id),
+        )
+
     # ---- changes ----
-    def _with(self, note: str, **changes: Any) -> "FilingRun":
+    def _with(self, note: str, entry: Mapping[str, Any] | None = None, **changes: Any) -> "FilingRun":
         now = (
             dict(
                 settings=self.settings,
@@ -372,12 +489,13 @@ class FilingRun:
                 studies=self.studies,
                 models=self.models,
                 approvals=self.approvals,
+                context=self.context,
                 extra_checks=self.extra_checks,
                 replace_steps=self.replace_steps,
             )
             | changes
         )
-        return FilingRun(**now, cache=self.cache, clock=self._clock, log=(*self.log, LogEntry(self._clock(), note)))
+        return FilingRun(**now, cache=self.cache, clock=self._clock, log=(*self.log, LogEntry(self._clock(), note, **(entry or {}))))
 
     def choose(self, name: str, value: Any, source: str, rationale: str = "") -> "FilingRun":
         if name not in self.choices:
@@ -386,6 +504,7 @@ class FilingRun:
         note = f"{name}: {_show(old.value)} to {_show(value)} by {source}" + (f" ({rationale})" if rationale else "")
         return self._with(
             note,
+            _entry("chosen", (name,), (_show(value),), (_show(old.value),), source, rationale),
             choices=[*(c for c in self.choices.values() if c.name != name), Choice(name, value, source, rationale)],
         )
 
@@ -411,6 +530,19 @@ class FilingRun:
             "new data: " + ", ".join(tables),
             tables=now,
             choices=[c for c in self.choices.values() if same or c.reviewed],
+        )
+
+    def without_repeated_claims(self, by: str, reason: str = "") -> "FilingRun":
+        """Take out exact copies of claims and of their payments. Claims that share a number but differ are left, and still stop the run."""
+        c, t = self.tables["claims"], self.tables["claim_transactions"]
+        frame = lambda x: x.frame if isinstance(x, Loaded) else x
+        fixed = drop_repeated_claims(frame(c), frame(t))
+        if not fixed.removed:
+            raise ValueError("no claim is listed twice with the same facts" + (f"; {len(fixed.left)} numbers repeat: {fixed.why}" if fixed.left else ""))
+        put = lambda x, f: replace(x, frame=f) if isinstance(x, Loaded) else f
+        return self._with(
+            f"{fixed.message}, by {by}" + (f" ({reason})" if reason else ""),
+            tables=self.tables | {"claims": put(c, fixed.claims), "claim_transactions": put(t, fixed.transactions)},
         )
 
     def with_new_factors(self, factors: Sequence[Any]) -> "FilingRun":
@@ -446,6 +578,7 @@ class FilingRun:
         )
         return self._with(
             note,
+            _entry("chosen", (name,), (f"{' / '.join(map(str, cells))}: {value}",), (f"{' / '.join(map(str, cells))}: {before[cells]}",), source, reason),
             choices=[*(c for c in self.choices.values() if c.name != name), Choice(name, new, source, now.rationale)],
         )
 
@@ -525,6 +658,10 @@ def _mismatched(tables: Mapping[str, Any], s: Settings, sources: Sources) -> tup
             )
         )
     return tuple(out)
+
+
+def _entry(action: str, items: Sequence[str], now: Sequence[str], was: Sequence[str], by: str, why: str) -> dict[str, Any]:
+    return dict(action=action, items=tuple(items), now=tuple(now), was=tuple(was), by=by, why=why)
 
 
 def _show(v: Any) -> str:

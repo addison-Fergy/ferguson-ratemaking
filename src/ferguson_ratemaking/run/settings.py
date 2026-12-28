@@ -22,6 +22,7 @@ RUN_TABLES = (
     "quarterly_losses",
     "industry_losses",
     "fees",
+    "charged_premium",
 )
 
 
@@ -80,6 +81,7 @@ class Settings:
     # years of trend from the latest experience year to the new rates under California's formula; None counts them as the
     # Department's own form does. A filing that stated another period can be reproduced by entering it
     trend_period: float | None = None
+    line: str = "personal auto"  # past growth misses are known for California personal auto only
     plan_changes: bool = True  # build the proposed plan when a rating plan and book are given
 
     def __post_init__(self) -> None:
@@ -120,6 +122,7 @@ class Sources:
     expenses: bool = True  # False when the California formula runs without an expense table
     fees: bool = False
     restated: bool = False  # no rate changes are listed, but the carrier gives its premium at current rates
+    charged: bool = False  # premiums charged on the policies in force, to prove the rate manual with
 
     @classmethod
     def of(cls, tables: Mapping[str, Any], method: str = "loss ratio") -> "Sources":
@@ -143,7 +146,7 @@ class Sources:
         gone += [t for t in ("rate_changes", "expenses") if t not in tables and not (t == "expenses" and method == "california") and not (t == "rate_changes" and restated)]
         if gone:
             raise ValueError(f"the run needs {'; '.join(gone)}")
-        return cls(premium, losses, losses == "detail" or "quarterly_losses" in tables, _industry(tables), "expenses" in tables, "fees" in tables, restated)
+        return cls(premium, losses, losses == "detail" or "quarterly_losses" in tables, _industry(tables), "expenses" in tables, "fees" in tables, restated, "charged_premium" in tables)
 
     @property
     def detail(self) -> bool:

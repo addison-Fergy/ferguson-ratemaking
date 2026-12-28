@@ -68,3 +68,9 @@ def test_choices():
     assert (decide(1.15, options).value, decide(1.15, options).label) == (1.15, "entered")
     with pytest.raises(ValueError, match="choose from all, last 3"):
         decide(Pick("last 4"), options)
+
+
+def test_numpy_text_and_plain_text_have_the_same_hash():
+    # a saved run reads its text back as plain strings, and some pandas versions keep numpy's own
+    plain, other = (pd.DataFrame({"id": pd.Series([kind("P1"), kind("P2")], dtype=object)}) for kind in (str, np.str_))
+    assert content_hash(plain) == content_hash(other)

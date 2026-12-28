@@ -12,6 +12,8 @@ import pandas as pd
 from ..data.aggregate import Cap, loss_summary, first_full_quarter, premium_by_period, quarter_totals, roll, triangle, year_lag, year_of, year_start
 from ..data import summary as totals
 from ..data.checks import Report, run_checks, standard_checks
+from ..data.reports import compare_reports
+from ..data.schema import DataException, Loaded
 from ..development import (
     Triangle,
     age_to_ultimate,
@@ -31,24 +33,43 @@ from .results import Development, GrowthView, PremiumSeries, PremiumTrend, Trend
 from .settings import RUN_TABLES, Sources
 
 ULTIMATE_METHODS = ("chain ladder", "bornhuetter-ferguson", "benktander", "cape cod")
+REPEATED = "repeated claim number"  # the one error that can never stand
 LOSS_BASES = {"incurred": ("incurred_loss", "incurred_alae"), "paid": ("paid_loss", "paid_alae")}
+
+
+def _reports(data: Sequence[str], reports: Sequence[str]):
+    """The carrier's own summaries, beside the tables the run reads."""
+
+    def step(g: Mapping[str, Any]) -> tuple[DataException, ...]:
+        said = g["report definitions"]
+        given = {k: Loaded(k, g[k], (), "", (), said[k]) if k in said else g[k] for k in reports}
+        return compare_reports({k: g[k] for k in data}, given, g["settings.valuation"], year_begins=g["settings.year_begins"])
+
+    return step
 
 
 def _checks(g: Mapping[str, Any]) -> Report:
     tables = {k: g[k] for k in RUN_TABLES if k in g}
     base = run_checks(tables, (*standard_checks(g["settings.valuation"], g["settings.year_begins"]), *g["extra checks"]))
-    return replace(base, exceptions=tuple(g["loading exceptions"]) + base.exceptions)
+    compared = g["report comparison"] if "report comparison" in g else ()
+    return replace(base, exceptions=tuple(g["loading exceptions"]) + base.exceptions + tuple(compared))
 
 
 def _gate(g: Mapping[str, Any]) -> tuple[str, ...]:
     """Nothing is calculated on data with open errors. Accepted ones are carried with their reasons."""
     accepted = g["settings.accepted"] or {}
+    if REPEATED in accepted and (found := g["data checks"].of(REPEATED)):
+        raise ValueError(
+            f"{found[0].message}: claim numbers that appear twice cannot be accepted, because their losses would be counted twice. "
+            "Take out the copies with without_repeated_claims, or number the claims apart"
+        )
     open_ = [e for e in g["data checks"].exceptions if e.severity == "error" and e.check not in accepted]
     if open_:
         raise ValueError(
             f"{len(open_)} data errors are open: "
             + "; ".join(f"{e.check} ({e.message})" for e in open_[:3])
             + ". Fix the data, or accept each one with a reason"
+            + ("; repeated claim numbers have to be fixed, and without_repeated_claims takes out exact copies" if any(e.check == REPEATED for e in open_) else "")
         )
     return tuple(f"{k}: {v}" for k, v in accepted.items())
 
