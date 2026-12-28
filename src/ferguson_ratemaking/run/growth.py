@@ -49,7 +49,8 @@ CALIFORNIA_WINDOWS = WindowRule("California", (8, 12, 16, 20, 24), 6000.0, "loss
 
 
 def premium_series(quarters: pd.DataFrame, per_year: int) -> PremiumSeries:
-    """Growth in average premium at current rates. ``quarters`` has earned exposure and premium already at current rates.
+    """Growth in average premium at current rates. ``quarters`` has earned exposure and premium already at current rates,
+    and ``as_charged``, the premium before that, where an exhibit is to show it.
 
     The starting point is fitted to quarters that share nothing, with seasons, over all the history up to eight years.
     One year ahead on 20 California filings it missed by 2.8 points a year, against 3.8 for assuming no growth.
@@ -81,7 +82,7 @@ def premium_series(quarters: pd.DataFrame, per_year: int) -> PremiumSeries:
         if len(values) >= n and (values.iloc[-n:] > 0).all():
             options[f"{n} points" if per_year == 4 else f"last {n} years"] = exponential_fit(values.tolist(), per_year, n).annual_change
     options["none"] = 0.0
-    return PremiumSeries(data, per_year, options, span, tuple(concerns))
+    return PremiumSeries(data, per_year, options, span, tuple(concerns), quarters=quarters.rename(columns={"earned_premium": "at_current_rates"}))
 
 
 def points_in(label: str) -> int | None:

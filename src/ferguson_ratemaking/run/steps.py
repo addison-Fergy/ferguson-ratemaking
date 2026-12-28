@@ -331,7 +331,7 @@ def filing_steps(
                     *(
                         k("fixed expense", "fixed expense trend", "outside pure premium")
                         if s.method == "pure premium"
-                        else ("settings.california",)
+                        else ("settings.california", "settings.valuation", "settings.trend_period")
                         if s.method == "california"
                         else ()
                     ),

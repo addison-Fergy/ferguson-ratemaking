@@ -55,6 +55,7 @@ FILINGS = {
         "term": 12,
         "terms": {6: 0.026061, 12: 0.973939},
         "overall": 0.147111,
+        "trend_period": 2.25,  # counted in months; the Department's form now counts days, which gives 2.2567
         # Exhibit 2, in the order of the filing's coverages
         "changes": {
             "2017-08-06": (-0.163495, 0.059184, 0, -0.078, 0.18, -0.340653, 0.192, 0.207),

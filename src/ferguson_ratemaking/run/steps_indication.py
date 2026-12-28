@@ -8,7 +8,8 @@ from typing import Any, Mapping, Sequence
 import pandas as pd
 
 from ..credibility import credibility_weighted, square_root_credibility
-from ..data.aggregate import premium_by_period, year_lag, year_of
+from ..california import trend_period
+from ..data.aggregate import premium_by_period, year_lag, year_of, year_start
 from ..data import summary as totals
 from ..indication import ExperienceYear, loss_ratio_indicated_change, loss_ratio_indication
 from ..timeutil import year_fraction
@@ -257,6 +258,16 @@ def _indication(c: str, method: str = "loss ratio", fees: bool = False):
         ult = {u.year: u for u in g[f"ultimates/{c}"]}
         years = [y for y in sorted(ult) if y in prem.index and prem.earned_premium[y] > 0][-_count_of_years(g, c) :]
         middle = 0.5 - year_lag(g["settings.year_begins"])  # of a year, from January 1 of the year it is named for
+        # how long losses and premium grow, from a year of experience to the new rates
+        grow_loss = lambda y: max(to_loss - (y + middle), 0.0)
+        grow_prem = lambda y: max(to_prem - (y + middle - term / 2), 0.0)
+        if method == "california":  # the Department counts days, the same for both
+            begins = g["settings.year_begins"]
+            last = int(year_of(pd.Series([pd.Timestamp(g["settings.valuation"])]), begins)[0])
+            first = g["settings.trend_period"]
+            if first is None:
+                first = trend_period(g["settings.effective"], (year_start(last + 1, begins) - pd.Timedelta(days=1)).date(), term, life)
+            grow_loss = grow_prem = lambda y: max(first + last - y, 0.0)
         fee = g[f"fees/{c}"] if fees else {}
         if fees and set(years) - set(fee):
             raise ValueError(f"the fees have nothing for {', '.join(map(str, sorted(set(years) - set(fee))))}; give a zero if there were none")
@@ -273,10 +284,10 @@ def _indication(c: str, method: str = "loss ratio", fees: bool = False):
                     y,
                     float(prem.earned_premium[y]),
                     level.get(y, 1.0),
-                    trend_factor(ptrend, max(to_prem - (y + middle - term / 2), 0.0)),
+                    trend_factor(ptrend, grow_prem(y)),
                     u.reported if u.reported else u.selected,
                     shown,
-                    trend_factor(trend, max(to_loss - (y + middle), 0.0)),
+                    trend_factor(trend, grow_loss(y)),
                     1.0 + ulae,
                     fee.get(y, 0.0),
                 )
