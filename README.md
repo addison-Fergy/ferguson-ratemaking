@@ -49,6 +49,7 @@ Install with `pip install -e ".[documents]"`. PDF output and the checks against 
 | `documents.excel` | exhibits with working formulas, each written only when it gives the engine's number |
 | `classplan`, `exhibits.classplan` | class plans: the sequential analysis, frequency and severity bands from ZIP code data, factor weights with the order the regulations set and tempering or pumping, and the base rate offset |
 | `documents.ca_classplan` | `prepare_class_plan(plan, answers)`: Exhibits 4 to 8, the Explanatory Memorandum, Data Availability and what is missing |
+| `objections` | California's objection letters, from 34 public personal auto filings: a bank of the questions asked, how often, with real examples; the state's own comparisons of Exhibits 5, 7 and 8, on a run or a filled template, before the filing goes in; a ranked list of objections to expect, with the judgments that have no reason recorded; and a draft reply that restates each question, gives the run's numbers and recorded reasons, and marks every gap for a person | beyond |
 
 ### Rating plans and rating models
 

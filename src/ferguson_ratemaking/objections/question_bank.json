@@ -1,0 +1,2296 @@
+{
+ "state": "CA",
+ "line": "personal auto",
+ "last_checked": "2026-12-28",
+ "source": "Objection and response letters in public SERFF filings",
+ "filings": 34,
+ "topics": [
+  {
+   "id": "claim counts out of order",
+   "title": "Claim counts that cannot all be right",
+   "stage": "reconciliation",
+   "patterns": [
+    "!development triangle is (greater|less)",
+    "paid claim counts? \\+ closed with no payment",
+    "closed with payment claim counts? \\+ closed with no",
+    "paid claim counts? .{0,40}exceeds? .{0,40}(incurred|reported)",
+    "development triangle is (greater|less|higher|lower) than",
+    "calendar quarter paid claim counts to be greater",
+    "(paid|closed) claim counts? (are|is) (greater|higher) than .{0,30}reported"
+   ],
+   "exhibits": [
+    "7"
+   ],
+   "evidence": [
+    "claim checks"
+   ],
+   "choices": [],
+   "opening": "The claim count triangles in Exhibit 7 were checked cell by cell.",
+   "needs": [
+    "Confirm how each claim system defines a paid claim, and whether claims closed without payment are in it."
+   ],
+   "prevent": "Make reported claims at least paid claims plus claims closed without payment in every cell, or say in the memo why they are not.",
+   "answered": "Carriers corrected the triangles, or explained that reopened claims or claims with partial payments are counted twice.",
+   "filings": 4,
+   "examples": []
+  },
+  {
+   "id": "paid counts equal closed counts",
+   "title": "Paid claims identical to claims closed with payment",
+   "stage": "reconciliation",
+   "patterns": [
+    "!paid claim counts? triangle is exactly the same|is equal to the paid claim counts? development triangle",
+    "equal for all quarters",
+    "paid claim counts?.{0,120}(identical|the same).{0,60}closed with payment"
+   ],
+   "exhibits": [
+    "7"
+   ],
+   "evidence": [
+    "claim checks"
+   ],
+   "choices": [],
+   "opening": "Paid claims in Exhibit 7 were compared with claims closed with payment.",
+   "needs": [
+    "Say whether open claims with a payment are counted as paid."
+   ],
+   "prevent": "Count open claims with a payment in the paid claim triangle, or say why there are none.",
+   "answered": "Carriers said their system counts a claim as paid only when it closes.",
+   "filings": 2,
+   "examples": [
+    {
+     "filing": "WSUN-133802823",
+     "date": "01/10/2024",
+     "question": "The Paid Claim Counts are generally higher than the Closed With Payment Claim Counts, because the Paid Claim Counts also includes claims with payment but have not closed. Please explain why your Paid Claim Count triangle is exactly the same with the Closed With Payment Claims Count triangle."
+    }
+   ]
+  },
+  {
+   "id": "exhibit 7 against exhibit 8",
+   "title": "Exhibit 7 does not add up to Exhibit 8",
+   "stage": "reconciliation",
+   "patterns": [
+    "exhibit 7 \\(?converted\\)?",
+    "exhibit 7.{0,60}(calendar|converted).{0,200}(exhibit 8|match)",
+    "converted from accident (quarter|year)",
+    "match between exhibit 7 and exhibit 8",
+    "R[12]\\. ?(reconciliation|exhibit 7)",
+    "reconcil.{0,80}exhibits? 7 .{0,20}8",
+    "exhibits? 7 .{0,40}exhibit 8 differ"
+   ],
+   "exhibits": [
+    "7",
+    "8"
+   ],
+   "evidence": [
+    "exhibits 7 and 8"
+   ],
+   "choices": [],
+   "opening": "Exhibit 7 is by accident year and Exhibit 8 by calendar quarter, so the two were put on the same basis and compared.",
+   "needs": [
+    "Explain any difference that the numbers do not."
+   ],
+   "prevent": "Put the comparison in the memo. The template of October 2025 asks for a reason wherever the two differ by more than 5%.",
+   "answered": "Carriers corrected small errors, or explained that Exhibit 8 also holds payments on claims older than Exhibit 7's ten years.",
+   "filings": 7,
+   "examples": [
+    {
+     "filing": "SFMA-134031650",
+     "date": "08/20/2024",
+     "question": "Please provide a reconciliation of the losses and claim counts between exhibit 7 and exhibit 8. Include an explanation for any differences observed in your response."
+    },
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "Annual Closed Claim Counts (including CNP) does not match between Exhibit 7 (Converted) and Exhibit 8 for the following years: 20173, 20183, 20193, 20203, 20213."
+    }
+   ]
+  },
+  {
+   "id": "closed claims without dollars",
+   "title": "Closed claims without payments, or payments without closed claims",
+   "stage": "reconciliation",
+   "patterns": [
+    "!closed claims is zero while|total paid.{0,40}is non-?zero",
+    "closed claim.{0,120}(total paid|paid losses).{0,60}(zero|\\$?0\\b|no )",
+    "claims? closed with payment.{0,80}no (loss|payment)"
+   ],
+   "exhibits": [
+    "8"
+   ],
+   "evidence": [
+    "claim checks"
+   ],
+   "choices": [],
+   "opening": "The quarterly claim data in Exhibit 8 was checked for closed claims without payments.",
+   "needs": [
+    "Confirm the total paid on the claims closed in the quarters named."
+   ],
+   "prevent": "Check that every quarter with claims closed with payment also shows the dollars paid on them.",
+   "answered": "Carriers corrected the data.",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "PERR-133487895",
+     "date": "08/22/2023",
+     "question": "For this coverage/form/program in Exhibit 8 of the Standard Exhibits Template, Closed Claims is zero while Total Paid (w/Partials) is non-zero for quarters 20174 and 20184. Total Paid (including partial payments from prior quarters) should be based only on claims closed in that specific quarter, so it is impossible for the Total Paid to be non-zero while the Closed Claims is zero in the same quarter."
+    }
+   ]
+  },
+  {
+   "id": "premium at current rates",
+   "title": "Factors to current rates",
+   "stage": "reconciliation",
+   "patterns": [
+    "on-?level(/CRL)?",
+    "current rate level",
+    "parallelogram",
+    "rate change (effective dates|history).{0,120}(match|exhibit)",
+    "\\bCRL\\b"
+   ],
+   "exhibits": [
+    "2",
+    "5"
+   ],
+   "evidence": [
+    "rate history"
+   ],
+   "choices": [
+    "on-level method"
+   ],
+   "opening": "Premium was restated to current rates with the rate changes below.",
+   "needs": [
+    "Confirm the effective dates against the approved filings."
+   ],
+   "prevent": "Give every rate change with its new business and renewal dates, the same in Exhibit 2, Exhibit 5 and the Rate Template.",
+   "answered": "Carriers explained that they re-rate policies or use policy effective dates, or corrected a date.",
+   "filings": 5,
+   "examples": [
+    {
+     "filing": "PERR-133487895",
+     "date": "06/27/2023",
+     "question": "Check of On-Level/CRL Factors Calculation does not match between Exhibit 5 and what I calculated using the geometric (i.e. parallelogram/squares) method for quarter 20184."
+    },
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "Check of On-Level/CRL Adjustment Factor Calculation does not match between Rate Template 6.1 and what I calculated using the geometric (i.e. parallelogram/squares) method for years 20203, 20213, and 20223."
+    }
+   ]
+  },
+  {
+   "id": "premium does not tie",
+   "title": "Earned premium differs between documents",
+   "stage": "reconciliation",
+   "patterns": [
+    "earned premium.{0,120}(match|differ|reconcil|tie)",
+    "calendar year earned premium",
+    "premium.{0,60}(annual statement|state page|page 14)"
+   ],
+   "exhibits": [
+    "5"
+   ],
+   "evidence": [
+    "premium"
+   ],
+   "choices": [],
+   "opening": "Earned premium by year in this filing is below.",
+   "needs": [
+    "Tie the application's page 5 and the annual statement to these amounts, or explain the difference."
+   ],
+   "prevent": "Compare earned premium on application page 5, Exhibit 5 and the annual statement for every year.",
+   "answered": "Carriers explained that excluded programs or fees make up the difference, or corrected page 5.",
+   "filings": 4,
+   "examples": [
+    {
+     "filing": "SFMA-133613518",
+     "date": "08/29/2023",
+     "question": "For medical payment, explain why the calendar year earned premium does not match between Application Page 5 and Exhibit 5 for years 20194, 20204, and 20214."
+    },
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "Comparison of Calendar Year Earned Premium does not match between Application Page 5 and Exhibit 5 for years 20194, 20204, and 20214."
+    }
+   ]
+  },
+  {
+   "id": "trend data treats dcce differently",
+   "title": "Legal costs in one set of trend data and not the other",
+   "stage": "reconciliation",
+   "patterns": [
+    "(exclude|include)s?\\*? DCCE",
+    "DCCE.{0,60}(company|complement) trend",
+    "trending losses and DCCE together"
+   ],
+   "exhibits": [
+    "8"
+   ],
+   "evidence": [
+    "growth"
+   ],
+   "choices": [
+    "loss trend"
+   ],
+   "opening": "The trend and the lengths behind it are below.",
+   "needs": [
+    "Say whether the industry data in the complement includes DCCE, and why it can still be used."
+   ],
+   "prevent": "Trend losses the way they are developed, with DCCE in both or in neither, and say so.",
+   "answered": "Carriers answered that Fast Track data has no DCCE and that DCCE moves with losses.",
+   "filings": 5,
+   "examples": [
+    {
+     "filing": "PERR-133487895",
+     "date": "06/27/2023",
+     "question": "Please explain why your complement trend data for this coverage/form/program in Exhibit 8 of the Standard Exhibits *excludes* DCCE when you are trending losses and DCCE together?"
+    },
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "Please explain why your complement trend data for this coverage/form/program in Exhibit 8 of the Standard Exhibits *excludes* DCCE when you are trending losses and DCCE together?"
+    }
+   ]
+  },
+  {
+   "id": "complement trend data",
+   "title": "Industry trend data does not match the state's",
+   "stage": "reconciliation",
+   "patterns": [
+    "!complement (exposures|paid|closed|reported)",
+    "!fast ?track",
+    "complement (loss )?(trend )?(data|information)"
+   ],
+   "exhibits": [
+    "8"
+   ],
+   "evidence": [
+    "growth"
+   ],
+   "choices": [
+    "loss trend"
+   ],
+   "opening": "The industry data behind the complement is described below.",
+   "needs": [
+    "Give the source and release date of the industry data, and resend it if it has been revised."
+   ],
+   "prevent": "Load the latest ISO Fast Track release for every quarter, for the matching coverage.",
+   "answered": "Carriers updated the data to the latest release, which rarely moved the result.",
+   "filings": 5,
+   "examples": [
+    {
+     "filing": "PERR-133487895",
+     "date": "06/27/2023",
+     "question": "Complement Closed Claims does not match between Exhibit 8 and our records for the following quarters: 20153, 20154, 20161, 20162, 20163, 20164, 20171."
+    },
+    {
+     "filing": "AGMK-134004687",
+     "date": "06/20/2024",
+     "question": "For UMPD, the Complement information should be sourced from PD data, but the company mistakenly used data from Collision. Please correct this."
+    }
+   ]
+  },
+  {
+   "id": "loss triangles out of order",
+   "title": "Loss triangles that cannot all be right",
+   "stage": "reconciliation",
+   "patterns": [
+    "!incurred loss (is|are) less than the paid",
+    "!(incurred|paid) loss & DCCE development triangle does not match"
+   ],
+   "exhibits": [
+    "7"
+   ],
+   "evidence": [
+    "claim checks"
+   ],
+   "choices": [],
+   "opening": "The loss triangles were checked against each other.",
+   "needs": [
+    "Correct the cells named, or explain them."
+   ],
+   "prevent": "Make incurred at least paid in every cell, and loss with DCCE the sum of loss and DCCE.",
+   "answered": "Carriers corrected the triangles.",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "PGAC-133924589",
+     "date": "02/20/2024",
+     "question": "For this coverage/form/program in the Standard Exhibits Template, the Incurred Loss is less than the Paid Loss for the following [Accident Year Data, Development Period]: (20223, 24). Incurred Loss should include case reserves, whereas Paid Loss should not, so I expect Incurred Loss to be greater than or equal to Paid Loss. Please correct your data, or provide an explanation."
+    }
+   ]
+  },
+  {
+   "id": "years of data",
+   "title": "Number of years in the rate",
+   "stage": "reconciliation",
+   "patterns": [
+    "!2642\\.6",
+    "!\\d+% credible with",
+    "recorded period"
+   ],
+   "exhibits": [
+    "10"
+   ],
+   "evidence": [
+    "experience credibility",
+    "years"
+   ],
+   "choices": [],
+   "opening": "Credibility by number of years is below.",
+   "needs": [
+    "Say why another number of years was used, if it was."
+   ],
+   "prevent": "Use three years. Add years, up to the point where the data is 25% credible, when three are not enough. Use two only when two are fully credible.",
+   "answered": "",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "PGAC-133924589",
+     "date": "02/20/2024",
+     "question": "Loss experience data for this coverage is at least 25% credible with 5 years of data. Per CCR 2642.6, if the data in the recorded period is 25% credible with 5 years of data and not 25% credible with 4 years of data, provide 5 years of data in the Rate Template ."
+    }
+   ]
+  },
+  {
+   "id": "negative amounts",
+   "title": "Negative payments or legal costs",
+   "stage": "reconciliation",
+   "patterns": [
+    "negative (values?|amounts?|paid|DCCE|losses|development|incurred)",
+    "(paid|DCCE|incurred)[^.]{0,60}\\bnegative\\b",
+    "decreas(e|ing).{0,40}paid (loss|DCCE)"
+   ],
+   "exhibits": [
+    "7"
+   ],
+   "evidence": [
+    "claim checks"
+   ],
+   "choices": [],
+   "opening": "The triangles were checked for negative amounts.",
+   "needs": [
+    "Name the recoveries behind the negative amounts."
+   ],
+   "prevent": "Explain large recoveries such as subrogation and salvage in the memo.",
+   "answered": "Carriers explained salvage and subrogation received after the claim was paid.",
+   "filings": 3,
+   "examples": [
+    {
+     "filing": "PERR-133487895",
+     "date": "12/01/2023",
+     "question": "Thank you for your most recent response as we continue to work on this filing. Would it be possible for you to provide a brief explanation for why the trend components on both the Premium Trend and Loss Trend have largely negative values?"
+    },
+    {
+     "filing": "APCG-131964444",
+     "date": "08/05/2019",
+     "question": "Please explain how there can be negative values in paid losses development for MED."
+    }
+   ]
+  },
+  {
+   "id": "no dcce shown",
+   "title": "No legal costs shown for a coverage",
+   "stage": "reconciliation",
+   "patterns": [
+    "no DCCE",
+    "DCCE.{0,80}(zero|\\$?0\\b|blank|not allocated)",
+    "zero.{0,40}DCCE"
+   ],
+   "exhibits": [
+    "7"
+   ],
+   "evidence": [
+    "claim checks"
+   ],
+   "choices": [],
+   "opening": "DCCE by coverage was checked.",
+   "needs": [
+    "Say how DCCE is recorded for this coverage."
+   ],
+   "prevent": "Say in the memo which coverages carry no DCCE and why.",
+   "answered": "Carriers answered that these claims have no legal costs, or that the costs are booked with another coverage.",
+   "filings": 4,
+   "examples": [
+    {
+     "filing": "PERR-133487895",
+     "date": "06/27/2023",
+     "question": "Please explain why data in the Incurred DCCE triangle (Exhibit 7) of the Standard Exhibits Template is all zeroes for this coverage/form/program."
+    },
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "Please explain why data in the Paid DCCE triangle (Exhibit 7) of the Standard Exhibits Template is all zeroes for this coverage/form/program."
+    }
+   ]
+  },
+  {
+   "id": "incurred dcce equals paid dcce",
+   "title": "Reserves for legal costs",
+   "stage": "reconciliation",
+   "patterns": [
+    "incurred DCCE",
+    "DCCE (case )?reserves?",
+    "track.{0,40}DCCE"
+   ],
+   "exhibits": [
+    "7"
+   ],
+   "evidence": [
+    "development"
+   ],
+   "choices": [
+    "development"
+   ],
+   "opening": "The losses developed in this filing are described below.",
+   "needs": [
+    "Say whether case reserves are set for DCCE."
+   ],
+   "prevent": "Answer the DCCE question on the General page the way the triangles show it.",
+   "answered": "Carriers changed the answer on the General page, or moved to paid loss and DCCE.",
+   "filings": 3,
+   "examples": [
+    {
+     "filing": "PERR-134856483",
+     "date": "05/28/2026",
+     "question": "Since the Company does not track DCCE reserves, the Company must provide the breakdown in both Historic Losses and DCCE in p. 6 of the rate template. Losses and DCCE should not by combined in the Historical Losses row 7 and there should not be '0' in the DCCE row 8. Please revise accordingly as doing so should not change the LDFs."
+    },
+    {
+     "filing": "AGMK-134004687",
+     "date": "06/20/2024",
+     "question": "The Incurred DCCE development triangles are equal to the Paid DCCE development triangles for all coverages in the Standard Exhibits Template, yet you indicated on '1. General' that track you DCCE on an incurred basis (which we take to mean you case reserve for DCCE). Incurred DCCE should include case reserves, while Paid DCCE should not. Please correct your data, or provide an explanation."
+    }
+   ]
+  },
+  {
+   "id": "trend credibility",
+   "title": "Credibility of the loss trend",
+   "stage": "reconciliation",
+   "patterns": [
+    "(loss )?trend(\\W+\\w+){0,3}\\W+credibility",
+    "credibility.{0,200}(6,?000|1,?082|number of quarters|quarters? used)",
+    "credibility.{0,60}(loss )?trend"
+   ],
+   "exhibits": [
+    "8",
+    "10"
+   ],
+   "evidence": [
+    "trend credibility"
+   ],
+   "choices": [
+    "loss trend"
+   ],
+   "opening": "Credibility for the loss trend uses the square root rule against 6,000 claims, counting every quarter behind the fitted points.",
+   "needs": [],
+   "prevent": "Count claims over all the quarters behind the points selected, on the same basis as the frequency, against 6,000.",
+   "answered": "Carriers corrected the claim count or the standard.",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "AGMK-134004687",
+     "date": "06/20/2024",
+     "question": "For UMBI, MP and UMPD, the loss trend credibilities are incorrect. To calculate loss trend credibility, please check that you are using all quarters included in the rolling 4-quarter data of the 12 pt trend (rows 23 to 37, inclusive); Reported Claim Counts (your selection); 6,000 as your credibility standard; and Sqrt(n/N) [Square Root Rule] to calculate partial credibility."
+    }
+   ]
+  },
+  {
+   "id": "experience credibility",
+   "title": "Credibility of the losses",
+   "stage": "reconciliation",
+   "patterns": [
+    "!claim counts used for experience credibility",
+    "credibility.{0,250}3,?000",
+    "3,?000.{0,60}credibility",
+    "(rate template )?credibility (does|is|for)",
+    "credibility (standard|adjusted)"
+   ],
+   "exhibits": [
+    "10"
+   ],
+   "evidence": [
+    "experience credibility"
+   ],
+   "choices": [
+    "full credibility claims"
+   ],
+   "opening": "Credibility uses the square root rule against 3,000 claims over the experience period, without claims closed for nothing.",
+   "needs": [],
+   "prevent": "Use incurred claims without those closed for nothing, over the years in the rate, against 3,000.",
+   "answered": "Carriers corrected the count, usually from the latest year or with claims closed for nothing.",
+   "filings": 6,
+   "examples": [
+    {
+     "filing": "CALC-134242288",
+     "date": "05/20/2025",
+     "question": "For exhibit 4, all coverages, what is the complement of credibility for \"GOOD_DRVR\" discount?"
+    },
+    {
+     "filing": "WAWA-134754803",
+     "date": "04/07/2026",
+     "question": "Are the claim counts used for experience credibility in Exhibit 10 reported claims minus claims closed without payment? There seems to be discrepancies when comparing with the reported claims and claims closed without payment in Exhibit 7. Is this because Exhibit 7 is limited to ten years?"
+    }
+   ]
+  },
+  {
+   "id": "trend period",
+   "title": "Length of the trend period",
+   "stage": "reconciliation",
+   "patterns": [
+    "trend period",
+    "average (written|earned|loss occurrence) date",
+    "trend(ed)? (from|to) date"
+   ],
+   "exhibits": [
+    "5",
+    "8"
+   ],
+   "evidence": [
+    "periods"
+   ],
+   "choices": [],
+   "opening": "The trend period runs from the middle of each experience year to the average date of loss under the new rates.",
+   "needs": [
+    "Confirm the effective date to be used if it has moved."
+   ],
+   "prevent": "Measure from the middle of the experience year to the middle of the year the rates cover, with the average policy term, and update it when the effective date moves.",
+   "answered": "Carriers corrected the dates or the average term.",
+   "filings": 2,
+   "examples": [
+    {
+     "filing": "APCG-131307760",
+     "date": "04/19/2018",
+     "question": "The premium trend period and loss trend period are incorrect. They need to be rounded to at least the thousandth place, and the trend period to six decimal places is 2.537667."
+    }
+   ]
+  },
+  {
+   "id": "annual statement figures",
+   "title": "Figures that differ from the annual statement",
+   "stage": "reconciliation",
+   "patterns": [
+    "!(?<!complement )(?<!exhibit 8 and )match(?!.{0,40}exhibit 8).{0,120}our records",
+    "!NAIC statement|annual statement",
+    "(yield|common stock|preferred stock|excluded exp)",
+    "4\\.[12] ?excluded",
+    "advertising does not match",
+    "countrywide group basis"
+   ],
+   "exhibits": [
+    "4",
+    "9"
+   ],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Tie each figure to the annual statement page and line, for the whole insurer group."
+   ],
+   "prevent": "Use the latest annual statement for the insurer group, and roll excluded expense years forward once a new year is out.",
+   "answered": "Carriers corrected the figure or showed the statement line.",
+   "filings": 9,
+   "examples": [
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "Total Advertising does not match between Rate Template 4.1 and our records for year 2021. I am comparing with the NAIC statement for Safeway Ins Grp (NAIC code 2577)."
+    },
+    {
+     "filing": "AGMK-134004687",
+     "date": "06/20/2024",
+     "question": "Excluded expense data is available for the 2023 year. Please update tabs '4.1Excluded Exp' and '4.2Excluded Exp' of the rate template with data from years 2021, 2022, and 2023."
+    }
+   ]
+  },
+  {
+   "id": "latest year on the forms",
+   "title": "Forms not updated to the latest year",
+   "stage": "reconciliation",
+   "patterns": [
+    "!most recent calendar year",
+    "!(provide|update).{0,30}\\b20\\d\\d data on pages?",
+    "with data from years",
+    "(update|updated).{0,40}(latest|most recent).{0,40}year",
+    "excluded expense data is available"
+   ],
+   "exhibits": [],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Update the pages named and resend them."
+   ],
+   "prevent": "Move application page 5 and template pages 4.1 and 4.2 to the latest calendar year before filing.",
+   "answered": "Carriers updated the pages.",
+   "filings": 4,
+   "examples": [
+    {
+     "filing": "PERR-133487895",
+     "date": "06/27/2023",
+     "question": "Please update page 5 of the rate application so that the Most Recent Calendar Year is 2022."
+    },
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "Please update page 5 of the rate application so that the Most Recent Calendar Year is 2022."
+    }
+   ]
+  },
+  {
+   "id": "template errors",
+   "title": "Errors or missing formulas in a workbook",
+   "stage": "reconciliation",
+   "patterns": [
+    "!resolve all errors|error/warning|blank (input )?cells?|column in the",
+    "does not match between rate template",
+    "not match between (the )?rate template .{0,40}exhibit",
+    "formulas? (are |is )?(intact|missing|hard ?-?coded)",
+    "formulas? in (the )?excel",
+    "level of granularity",
+    "(incorrect|wrong|reversed).{0,60}(tab|page)",
+    "tab '?1\\. ?General"
+   ],
+   "exhibits": [],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Correct the pages named and resend both workbooks."
+   ],
+   "prevent": "Clear every error message in the templates and keep the formulas live.",
+   "answered": "Carriers corrected and resent the workbooks.",
+   "filings": 9,
+   "examples": [
+    {
+     "filing": "WSUN-134058272",
+     "date": "04/11/2024",
+     "question": "Rate Template (All Variances) pages 6.1 to 6.7Ratemaking Data: Column F contains blank input cells. Please enter numeric values on these cells. See error/warning on column M."
+    },
+    {
+     "filing": "PERR-133487895",
+     "date": "06/27/2023",
+     "question": "Comparison of Loss Trend Factors does not match between Rate Template 6.5 and Exhibit 8 for the following years: 20172, 20182, 20192, 20202, 20212, 20222."
+    }
+   ]
+  },
+  {
+   "id": "trend selection",
+   "title": "Why this trend",
+   "stage": "actuarial",
+   "patterns": [
+    "(why|explain|justif|support|rationale|reason).{0,140}(trend|\\d+[- ]?(pt|point|quarter)s?)",
+    "\\b\\d{1,2}[- ]?(pt|point)s?\\b",
+    "(loss|premium|frequency|severity) trends?.{0,60}(select|chos|chosen|appropriate|reasonable)",
+    "trend (selection|selected|period selected)"
+   ],
+   "exhibits": [
+    "5",
+    "8"
+   ],
+   "evidence": [
+    "growth",
+    "claim history"
+   ],
+   "choices": [
+    "loss trend",
+    "premium trend"
+   ],
+   "opening": "The trend was chosen from those California allows. The fits for every allowed length are below.",
+   "needs": [
+    "Add what the company knows about the cause: repair costs, medical costs, attorney involvement, mix of business."
+   ],
+   "prevent": "Write down why this length, frequency and severity were chosen for each coverage, and what the other lengths give.",
+   "answered": "Reasons that pointed to a visible turn in the data held up. A reason copied from an earlier filing did not.",
+   "filings": 6,
+   "examples": [
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "Why did the Company choose the 16 point annual trend using Reported Frequency and Paid Severity? Why are these the most actuarially sound choices?"
+    },
+    {
+     "filing": "CALC-134242288",
+     "date": "05/20/2025",
+     "question": "For exhibit 4, CMP, please explain why there is a spike at Single 59-68, when the overall single trend displays a decreasing trend"
+    }
+   ]
+  },
+  {
+   "id": "long trend on a fast coverage",
+   "title": "A long trend on a coverage that settles quickly",
+   "stage": "actuarial",
+   "patterns": [
+    "!short(er)?[- ]tail.{0,200}(pt|point|trend)|(pt|point|trend).{0,200}short(er)?[- ]tail",
+    "!(20|24)[- ]?(pt|point)s?.{0,200}\\b(CP|CL|comp|coll)\\b",
+    "(20|24)[- ]?(pt|point|quarter)s?.{0,200}(comprehensive|collision|property damage)",
+    "(comprehensive|collision|property damage).{0,200}(20|24)[- ]?(pt|point|quarter)s?",
+    "(shorter|more recent).{0,40}(trend|period|points)"
+   ],
+   "exhibits": [
+    "5",
+    "8"
+   ],
+   "evidence": [
+    "growth",
+    "claim history"
+   ],
+   "choices": [
+    "loss trend",
+    "premium trend"
+   ],
+   "opening": "The length chosen for this coverage is compared below with every other length California allows.",
+   "needs": [
+    "Say why older quarters are still a guide to the next year."
+   ],
+   "prevent": "For comprehensive, collision and property damage, use a shorter trend or show that it gives nearly the same answer.",
+   "answered": "The state asked for 16 points in place of 20 on collision and comprehensive. In one filing that took the highest change from 10.0% to 0.8%.",
+   "filings": 2,
+   "examples": [
+    {
+     "filing": "PERR-134856483",
+     "date": "05/28/2026",
+     "question": "Premium and Loss Trend for CP and CL coverage. While we understand the big picture of selecting the 20 pt trend selection why was 20 pt selected specifically for CP and CL coverage given these are short tail coverages? Why not 16 or 12 pt which tend to be more accurate given the coverages? Elaborate and provide support."
+    }
+   ]
+  },
+  {
+   "id": "different points for frequency and severity",
+   "title": "Different lengths for frequency and severity",
+   "stage": "actuarial",
+   "patterns": [
+    "!different.{0,60}(points|period|number of|quarters).{0,80}(frequency|severity)",
+    "frequency.{0,100}severity.{0,80}(different|differ|same (number|period|points))",
+    "(same|inconsistent).{0,40}(points|period).{0,60}frequency"
+   ],
+   "exhibits": [
+    "8"
+   ],
+   "evidence": [
+    "growth"
+   ],
+   "choices": [
+    "loss trend"
+   ],
+   "opening": "The number of points behind frequency and severity is below.",
+   "needs": [
+    "If they differ, say what changed in one and not in the other, and when."
+   ],
+   "prevent": "Use one length for both, or show the event that affects only one of them.",
+   "answered": "Carriers cited the actuarial standard on trend (ASOP 13), which allows separate selections, with a reason for each.",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "WSUN-134134042",
+     "date": "10/18/2024",
+     "question": "BI, UMBI, UMPD, COMP, COLL, RR The different selection points between Frequency and Severity do not seem appropriate. Loss trend is computed based on claims per exposure x losses per claims. Different data period have different number of claims and exposures. Please explain how it is actuarially sound to use different sets of claims to calculate the loss trend when the exposures are completely different."
+    }
+   ]
+  },
+  {
+   "id": "different points for premium and losses",
+   "title": "Different lengths for premium and loss trends",
+   "stage": "reconciliation",
+   "patterns": [
+    "!(premium|loss) trends?.{0,80}(different|same) (number of )?(points|period|length)",
+    "same number of points"
+   ],
+   "exhibits": [
+    "5",
+    "8"
+   ],
+   "evidence": [
+    "growth"
+   ],
+   "choices": [
+    "loss trend",
+    "premium trend"
+   ],
+   "opening": "The lengths behind the premium and loss trends are below.",
+   "needs": [],
+   "prevent": "Use the same number of points for the premium and loss trends of a coverage. The template's instructions require it.",
+   "answered": "",
+   "filings": 0,
+   "examples": []
+  },
+  {
+   "id": "reported or closed frequency",
+   "title": "Which claim counts the frequency uses",
+   "stage": "actuarial",
+   "patterns": [
+    "!reported claim(s| counts?) (need|instead|for the)",
+    "(reported|closed|incurred).{0,60}(claim )?frequency",
+    "frequency.{0,80}(reported|closed) (claim|count)",
+    "closed (claims?|claim counts?) instead of reported|reported (claims?|claim counts?) instead of closed"
+   ],
+   "exhibits": [
+    "8"
+   ],
+   "evidence": [
+    "growth",
+    "claim history"
+   ],
+   "choices": [
+    "loss trend"
+   ],
+   "opening": "Both frequency measures are below for the length chosen.",
+   "needs": [
+    "Say whether claims are being closed faster or slower than before."
+   ],
+   "prevent": "Where closing speed has changed, use reported claims and say so.",
+   "answered": "Carriers used reported claims because courts and repairs had slowed closings.",
+   "filings": 3,
+   "examples": [
+    {
+     "filing": "WAWA-134754803",
+     "date": "04/28/2026",
+     "question": "The memo mentions Collision, Rental Expense, and Roadside Assistance are fast closing lines therefore closed frequency was selected. Does this mean Comp is not \"fast closing\" in this case unlike Collision?"
+    },
+    {
+     "filing": "APCG-131307760",
+     "date": "04/19/2018",
+     "question": "Exhibit 8 - Reported Claim Counts needs to include claims closed without payments (CwoP). RECONCILIATION DISCREPANCIES General:"
+    }
+   ]
+  },
+  {
+   "id": "paid or total paid severity",
+   "title": "Which payments the severity uses",
+   "stage": "actuarial",
+   "patterns": [
+    "(total )?paid.{0,30}(w/|with )?partials?",
+    "severity.{0,100}(paid|total paid)",
+    "(average|closed|paid) severity"
+   ],
+   "exhibits": [
+    "8"
+   ],
+   "evidence": [
+    "growth",
+    "claim history"
+   ],
+   "choices": [
+    "loss trend"
+   ],
+   "opening": "Severity with and without partial payments is below for the length chosen.",
+   "needs": [
+    "Say why the measure chosen fits this coverage better."
+   ],
+   "prevent": "State which measure was chosen by coverage and what the other gives.",
+   "answered": "Carriers answered that partial payments on open claims distort one of the measures.",
+   "filings": 4,
+   "examples": [
+    {
+     "filing": "MERY-135039801",
+     "date": "09/02/2026",
+     "question": "Exhibit 8 Elaborate on selection of Paid Severity rather than Total Paid with Partials Severity. For Comp only, please split the data to catalytic converter theft and all other causes of loss. If not possible, theft vs. non-theft."
+    },
+    {
+     "filing": "USAA-134046964",
+     "date": "10/01/2024",
+     "question": "For BI, we have observed a negative trend in paid severity over the latest eight rolling points. Please clarify the primary factors contributing to this decline and indicate whether this trend is expected to persist. Provide sufficient explanation or support."
+    }
+   ]
+  },
+  {
+   "id": "paid or incurred development",
+   "title": "Paid or incurred losses for development",
+   "stage": "actuarial",
+   "patterns": [
+    "(incurred|paid)( loss)?( development)? (method|basis|losses|LDF)",
+    "(select|chos|us)\\w* .{0,60}(incurred|paid) (loss|method|development|ultimate)",
+    "paid and incurred",
+    "development method",
+    "loss development factor|\\bLDFs?\\b"
+   ],
+   "exhibits": [
+    "7"
+   ],
+   "evidence": [
+    "development"
+   ],
+   "choices": [
+    "loss basis",
+    "development",
+    "tail"
+   ],
+   "opening": "The losses developed and the factors chosen are below, with the other averages.",
+   "needs": [
+    "Describe any change in case reserving or claim closing over the period, with dates."
+   ],
+   "prevent": "Show ultimates on both bases, and explain the choice wherever they are far apart.",
+   "answered": "The state asked again when the reason was general. Naming a dated change in closing speed or reserving held up.",
+   "filings": 5,
+   "examples": [
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "Exhibit 7 Why did the Company choose the Incurred loss method instead of the Paid loss method? Why is this the most actuarially sound choice?"
+    },
+    {
+     "filing": "USAA-134046964",
+     "date": "10/01/2024",
+     "question": "Please provide further justification for choosing the incurred method for the BI Loss Development Factor (LDF). The previous response did not sufficiently support this choice. Without additional justification, CDI may determine that the paid method is more appropriate."
+    }
+   ]
+  },
+  {
+   "id": "changing development",
+   "title": "Development that changes over time",
+   "stage": "actuarial",
+   "patterns": [
+    "!opening reserve|reserv\\w+ practice|claims? (department|reporting|settlement) (practice|has|been)|claims? reporting practice",
+    "!link ratios?\\b|closing rate",
+    "(link ratio|age-to-age|development factor|loss development).{0,120}(increas|decreas|trend|higher|lower|unusual)",
+    "case (reserv|adequacy)",
+    "(closing|closure|settlement) rate",
+    "claims? (handling|settlement|closing) (practice|pattern|process)"
+   ],
+   "exhibits": [
+    "7"
+   ],
+   "evidence": [
+    "development",
+    "claim history"
+   ],
+   "choices": [
+    "development",
+    "tail"
+   ],
+   "opening": "The factors by year and the averages are below.",
+   "needs": [
+    "Describe changes in claim handling or reserving, with dates."
+   ],
+   "prevent": "Look down each column of factors and explain any drift.",
+   "answered": "Carriers cited court closures, shop delays and staffing.",
+   "filings": 5,
+   "examples": [
+    {
+     "filing": "SFMA-134031650",
+     "date": "06/27/2024",
+     "question": "Please explain whether the change to case reserves applied to all coverages. If so, please explain your choice of incurred development for the coverages where the case reserves have changed."
+    },
+    {
+     "filing": "WAWA-134754803",
+     "date": "04/07/2026",
+     "question": "Were there any changes to claims settlement practices along with the reserving practice change? When did the new opening reserve amounts start?"
+    }
+   ]
+  },
+  {
+   "id": "development at the last age",
+   "title": "Development past ten years",
+   "stage": "actuarial",
+   "patterns": [
+    "tail factor",
+    "(120|108).{0,40}(month|ultimate)",
+    "last reporting interval",
+    "development.{0,60}(last|final|oldest) (interval|period|age|year)"
+   ],
+   "exhibits": [
+    "7"
+   ],
+   "evidence": [
+    "development"
+   ],
+   "choices": [
+    "tail"
+   ],
+   "opening": "The factor past the last age and what it rests on are below.",
+   "needs": [
+    "Add older years if the company has them."
+   ],
+   "prevent": "Explain a last factor other than 1.000, or why losses still moving were given none.",
+   "answered": "",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "PERR-133597619",
+     "date": "06/16/2023",
+     "question": "It appears as though the Paid DCCE triangle still has development in the last reporting interval for this coverage/form/program in Exhibit 7 of the Standard Exhibits. If this development is material, provide a supplemental exhibit with a fully developed triangle (containing data beyond the ten years of data provided into Standard Exhibit 7)."
+    }
+   ]
+  },
+  {
+   "id": "sharp change in claims",
+   "title": "A sharp change in claims",
+   "stage": "actuarial",
+   "patterns": [
+    "(increase|decrease|spike|jump|drop|surge|decline|rise|fall|rose|fell|insight).{0,140}(frequency|severity|reported claims?|claim counts?|closed without|losses)",
+    "(frequency|severity|reported claims?|claim counts?|closed without payment|CNP|losses).{0,140}(increase|decrease|spike|jump|drop|surge|decline|significant|dramatic|sharp)",
+    "what (caused|is driving|drives)",
+    "!increases? in (reported|closed)|internal system change|loss amount was increased"
+   ],
+   "exhibits": [
+    "7",
+    "8"
+   ],
+   "evidence": [
+    "claim history"
+   ],
+   "choices": [],
+   "opening": "Frequency and severity by year are below.",
+   "needs": [
+    "Explain the cause, with dates: mix of business, claim handling, a system change or one large event."
+   ],
+   "prevent": "Explain in the memo any year in which claims, severity or claims closed for nothing moved by more than about 15%.",
+   "answered": "Carriers gave causes such as the return to normal driving, repair costs, or a claim system change.",
+   "filings": 3,
+   "examples": [
+    {
+     "filing": "USAA-134046964",
+     "date": "11/07/2024",
+     "question": "Has the internal system change that affected the frequency of WoCD also impacted the other coverages? Please provide a detailed explanation."
+    },
+    {
+     "filing": "WSUN-133802823",
+     "date": "01/05/2024",
+     "question": "Exhibit C shows losses by peril. For Theft, the loss amount was increased over 50% between 2022 and 2023. Please were the major contributions to this large increase. Do you anticipate similar trend in the future?"
+    }
+   ]
+  },
+  {
+   "id": "falling premium trend",
+   "title": "Average premium that falls",
+   "stage": "actuarial",
+   "patterns": [
+    "!negative premium trend",
+    "premium trend.{0,80}(negative|decreas|declin)",
+    "(average )?premium.{0,40}(decreas|declin|falling)"
+   ],
+   "exhibits": [
+    "5"
+   ],
+   "evidence": [
+    "growth",
+    "premium"
+   ],
+   "choices": [
+    "premium trend"
+   ],
+   "opening": "The premium trend and average premium at current rates are below.",
+   "needs": [
+    "Explain the shift: older cars, higher deductibles, lower limits, more drivers with discounts."
+   ],
+   "prevent": "Explain a premium trend below zero before being asked.",
+   "answered": "Carriers explained shifts in deductibles, vehicle age and driver mix.",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "SFMA-133613518",
+     "date": "08/29/2023",
+     "question": "Please explain what is driving the negative premium trend for BIPD and MPC."
+    }
+   ]
+  },
+  {
+   "id": "changing exposures",
+   "title": "A change in the number of cars insured",
+   "stage": "actuarial",
+   "patterns": [
+    "(exposure|policies|policy count|PIF|written exposures?|in[- ]force).{0,100}(decreas|declin|drop|fall|fell|reduc|shrink|increas|grow)",
+    "(decreas|declin|drop|growth|increase) in (the )?(earned )?(exposure|polic|in[- ]force)"
+   ],
+   "exhibits": [
+    "5"
+   ],
+   "evidence": [
+    "premium"
+   ],
+   "choices": [],
+   "opening": "Earned exposures by year are below.",
+   "needs": [
+    "Explain what drove the change and whether it will continue."
+   ],
+   "prevent": "Explain large moves in exposures and how they affect the mix of business.",
+   "answered": "Carriers pointed to earlier rate changes, competitors or limits on new business.",
+   "filings": 2,
+   "examples": [
+    {
+     "filing": "MERY-135039801",
+     "date": "09/02/2026",
+     "question": "Exhibit 5 Please comment on the general decrease of exposures up to 2025Q1. What are the reasons exposures have been increasing after 2025Q1?"
+    }
+   ]
+  },
+  {
+   "id": "mix of business",
+   "title": "New against renewal, or other splits of the book",
+   "stage": "actuarial",
+   "patterns": [
+    "!split.{0,60}theft|deductible distribution|theft (vs|versus)",
+    "!split (between|by)|split.{0,60}(new|good driver)",
+    "!mix of business",
+    "new (and|vs\\.?|versus|business).{0,40}renewal",
+    "good (and|vs\\.?) non-?good|non-?good driver",
+    "mix of (business|insureds|risks)|distribution(al)? (shift|change)",
+    "by (driver|vehicle) (age|type|class)"
+   ],
+   "exhibits": [],
+   "evidence": [
+    "premium"
+   ],
+   "choices": [],
+   "opening": "The split asked for is not in this run.",
+   "needs": [
+    "Provide the experience split as asked, from policy records."
+   ],
+   "prevent": "Have claims and premium by new and renewal, and by good driver status, ready.",
+   "answered": "Carriers provided the split.",
+   "filings": 7,
+   "examples": [
+    {
+     "filing": "AGMK-134004687",
+     "date": "08/21/2024",
+     "question": "Show, split between new business and renewals, and by coverage: i.Exposures ii.Closed with pay claim counts iii.Closed without pay claim counts iv.Reported claim counts v.Paid claim counts"
+    },
+    {
+     "filing": "SFMA-133613518",
+     "date": "11/06/2023",
+     "question": "Please provide the policy count, earned premium, reported claim count, incurred losses and paid losses split by good driver and non good driver for the previous 5 accident years excluding catastrophic claims."
+    }
+   ]
+  },
+  {
+   "id": "covid",
+   "title": "Pandemic years",
+   "stage": "actuarial",
+   "patterns": [
+    "!covid|pandemic",
+    "shelter[- ]in[- ]place",
+    "(2020|2021).{0,60}(adjust|normal|exclu)"
+   ],
+   "exhibits": [
+    "7",
+    "8"
+   ],
+   "evidence": [
+    "claim history",
+    "growth"
+   ],
+   "choices": [
+    "loss trend"
+   ],
+   "opening": "Claims by year, 2020 and 2021 included, are below.",
+   "needs": [
+    "Answer the state's pandemic questionnaire if it is still asked for, and list any premium returned."
+   ],
+   "prevent": "Say how 2020 and 2021 are treated in trend, development and the experience years.",
+   "answered": "Carriers showed that the trend chosen leaves those quarters out, or adjusted for them.",
+   "filings": 3,
+   "examples": [
+    {
+     "filing": "WAWA-134754803",
+     "date": "04/28/2026",
+     "question": "Regarding the UMPD page 6.5 in the rate template and UMPD in Exhibit 8, please review the loss & DCCE trend factors if they match. Also, do the updates mentioned in the previous objection response affect the COVID supplemental files?"
+    },
+    {
+     "filing": "PERR-134856483",
+     "date": "04/21/2026",
+     "question": "Covid 19 Questionnaire is missing. Please provide as its required."
+    }
+   ]
+  },
+  {
+   "id": "catastrophe load",
+   "title": "The catastrophe load",
+   "stage": "actuarial",
+   "patterns": [
+    "!catastroph|exhibit 9\\b",
+    "\\bcat (load|loss|model|factor|paid|ratio)|non-?cat\\b",
+    "(wildfire|hail|flood).{0,60}(load|loss|event)",
+    "cat-to-non-?cat",
+    "simple average method"
+   ],
+   "exhibits": [
+    "9"
+   ],
+   "evidence": [
+    "catastrophe"
+   ],
+   "choices": [
+    "catastrophe ratio"
+   ],
+   "opening": "The catastrophe load is below.",
+   "needs": [
+    "Give the definition of a catastrophe used, the list of events, and whether losses are net of subrogation."
+   ],
+   "prevent": "Use California losses over the longest history held, state the definition, and list the events.",
+   "answered": "Carriers added years, removed subrogation, or changed to an average the state accepts.",
+   "filings": 6,
+   "examples": [
+    {
+     "filing": "PERR-133597619",
+     "date": "07/12/2023",
+     "question": "Please provide the name of any major event or events contributing to the years catastrophic losses (e.g., Cedar Fire) and the peril or perils associated with those losses."
+    },
+    {
+     "filing": "PERR-134856483",
+     "date": "04/21/2026",
+     "question": "Are the catastrophe losses net of subrogation recoveries and anticipated subrogation recoveries What are the subrogation recoveries amounts?"
+    }
+   ]
+  },
+  {
+   "id": "variance",
+   "title": "A variance that is not supported",
+   "stage": "actuarial",
+   "patterns": [
+    "!variance",
+    "2644\\.27"
+   ],
+   "exhibits": [
+    "13"
+   ],
+   "evidence": [
+    "range"
+   ],
+   "choices": [
+    "filed change"
+   ],
+   "opening": "The range the formula gives without a variance is below.",
+   "needs": [
+    "Give the facts each variance requires under section 2644.27, and the change with and without it."
+   ],
+   "prevent": "File the calculation with and without the variance, and the evidence the regulation lists for it.",
+   "answered": "Some variances were withdrawn when the range already covered the request.",
+   "filings": 3,
+   "examples": [
+    {
+     "filing": "WSUN-134134042",
+     "date": "10/18/2024",
+     "question": "In reviewing the Variance 2A request and support, you have not demonstrated that you have provided higher quality of service and as a result, incurred extra expenses to provide the higher quality of service. Therefore, Variance 2A will not be considered in this filing."
+    },
+    {
+     "filing": "WSUN-133545604",
+     "date": "02/14/2023",
+     "question": "On each 6.\"Ratemaking Data\" page, rows for data associated with variance requests related to the efficiency standard are HIDDEN unless that variance request is indicated on Page 1, General of the Rate Template including Variance. See Rows 46-48 of Page 1 of the Rate Template. Please revise Page 1 of the Rate Template with Variance - Enter the variance data, if supported by a Variance Request. ."
+    }
+   ]
+  },
+  {
+   "id": "outside permitted range",
+   "title": "A change outside the permitted range",
+   "stage": "actuarial",
+   "patterns": [
+    "(outside|exceed|above|below|higher than|within).{0,60}(permitted|maximum|minimum|allowable|indicat)",
+    "(maximum|minimum) permitted",
+    "coverage maxim"
+   ],
+   "exhibits": [
+    "15",
+    "17"
+   ],
+   "evidence": [
+    "range"
+   ],
+   "choices": [
+    "filed change"
+   ],
+   "opening": "The filed change and the range the formula permits are below for each coverage.",
+   "needs": [],
+   "prevent": "File every coverage inside its own permitted range.",
+   "answered": "The state proposed a maximum by coverage and carriers amended the request to it.",
+   "filings": 2,
+   "examples": [
+    {
+     "filing": "AGMK-133603720",
+     "date": "05/07/2023",
+     "question": "The proposed % is outside of range of permitted rate changes. See tab 2. Summary, column I of the Rate Template."
+    }
+   ]
+  },
+  {
+   "id": "size of the change",
+   "title": "A large change, or one on top of a recent one",
+   "stage": "actuarial",
+   "patterns": [
+    "(recent|previous|prior|last)\\b.{0,60}(rate (increase|change)|approved)",
+    "!such a? ?large|large.{0,40}(increase|rate change)|(significant|double[- ]digit).{0,30}(rate|increase)",
+    "rate need|rate adequacy"
+   ],
+   "exhibits": [
+    "1",
+    "14"
+   ],
+   "evidence": [
+    "range",
+    "rate history"
+   ],
+   "choices": [
+    "filed change"
+   ],
+   "opening": "The filed change, the range the formula permits and the changes made since the experience period began are below.",
+   "needs": [
+    "Explain what changed since the last filing."
+   ],
+   "prevent": "Say what has changed since the last approval, in numbers.",
+   "answered": "Carriers pointed to trend since the last filing's data.",
+   "filings": 3,
+   "examples": [
+    {
+     "filing": "KMKC-128873151",
+     "date": "07/18/2013",
+     "question": "Please provide us with your revised page 4 of the Prior Approval Rate Application reflecting the overall rate change of +5.05%."
+    },
+    {
+     "filing": "SFMA-134750464",
+     "date": "01/22/2026",
+     "question": "When comparing this information to the response for Objection 6 in “Objection Response 11-26-2025.pdf” submitted on 12/11/2025, there are significant differences. Please explain why there were such large discrepancies for each year."
+    }
+   ]
+  },
+  {
+   "id": "same reasons as before",
+   "title": "Something that differs from, or repeats, an earlier filing",
+   "stage": "actuarial",
+   "patterns": [
+    "!(latest|previous|prior|last) (rate )?filings? \\d\\d-\\d+|previous filings",
+    "!(with|in|from|than) (the |our |your )?(previous|prior|last|earlier) (rate change |rate )?(filing|application)",
+    "(prior|previous|last|earlier) (filing|application|response).{0,160}(same|differ|select|used|chose|explain|sufficient|justif)",
+    "(same|differ|inconsisten).{0,80}(prior|previous|last) (filing|application)"
+   ],
+   "exhibits": [],
+   "evidence": [
+    "growth",
+    "development"
+   ],
+   "choices": [
+    "loss trend",
+    "development"
+   ],
+   "opening": "The selection and the data behind it are below.",
+   "needs": [
+    "Compare with the selection in the last filing, and say what changed."
+   ],
+   "prevent": "Compare each selection with the last filing and give a new reason wherever the data has moved.",
+   "answered": "",
+   "filings": 5,
+   "examples": [
+    {
+     "filing": "GECC-134953695",
+     "date": "05/26/2026",
+     "question": "Exhibit 5 and Exhibit 8: The data in these exhibits does not reconcile with the data in the latest Rate Filing 23-1820. Please clarify the discrepancies."
+    },
+    {
+     "filing": "USAA-134046964",
+     "date": "08/07/2024",
+     "question": "Upon comparing the data in Exhibit 8 with the previous filing, discrepancies are noted in the Total Paid Losses for most coverages, and in the closed claim count and Paid losses for certain coverages. Please explain."
+    }
+   ]
+  },
+  {
+   "id": "fees and other income",
+   "title": "Fees and other income",
+   "stage": "actuarial",
+   "patterns": [
+    "(miscellaneous|installment|policy|convenience|late|reinstatement|NSF|cancell?ation) fees?",
+    "ancillary income",
+    "fees? .{0,60}(support|justif|revis|increase)",
+    "premium financ"
+   ],
+   "exhibits": [
+    "6",
+    "11"
+   ],
+   "evidence": [
+    "fees"
+   ],
+   "choices": [],
+   "opening": "Fees counted as premium in this filing are below.",
+   "needs": [
+    "Give the income and count for each fee, and the cost each one covers."
+   ],
+   "prevent": "Tie fees on application page 8, Exhibits 6 and 11 and the manual.",
+   "answered": "Carriers provided fee income by type and cost support.",
+   "filings": 7,
+   "examples": [
+    {
+     "filing": "PERR-133487895",
+     "date": "01/19/2023",
+     "question": "Please provide actuarial justification for the proposed Policy Fees and how will this fee be disclosed to the policyholders? How are the other current fees disclosed to the policyholders?"
+    },
+    {
+     "filing": "GECC-134953695",
+     "date": "05/26/2026",
+     "question": "Exhibit 6: The Miscellaneous Fee data ends on Accident Year 12/31/202X, which is not consistent with the loss data ending on 3/31/202X. Please explain the reason for the differing end dates."
+    }
+   ]
+  },
+  {
+   "id": "advertising and excluded expenses",
+   "title": "Advertising, bad faith and other excluded expenses",
+   "stage": "actuarial",
+   "patterns": [
+    "!advertis",
+    "!bad faith",
+    "institutional",
+    "excluded expense",
+    "executive compensation|political|lobbying"
+   ],
+   "exhibits": [
+    "4"
+   ],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Break advertising into the groups asked for, with samples. Confirm payments for bad faith and fines."
+   ],
+   "prevent": "Have advertising by type, with samples, ready before filing.",
+   "answered": "Carriers sent a table by type and samples.",
+   "filings": 4,
+   "examples": [
+    {
+     "filing": "WSUN-133802823",
+     "date": "01/10/2024",
+     "question": "Please breakdown the advertising expenses of the Other category further into Research, Direct Mail, Photo Shoots, Talent Expenses, and Agency Marketing Support."
+    },
+    {
+     "filing": "GECC-134953695",
+     "date": "06/08/2026",
+     "question": "Clarify the definition of “institutional advertising expense” and provide examples of what advertisements have been included."
+    }
+   ]
+  },
+  {
+   "id": "exhibit 14",
+   "title": "How the rate change is spread (Exhibit 14)",
+   "stage": "impact",
+   "patterns": [
+    "!exhibit #?14",
+    "rate distribution",
+    "(current|proposed) (and proposed )?base rates?",
+    "(total|overall) rate (change|impact).{0,100}(match|consisten|show|discrepan)",
+    "sources? of (the )?(rate )?impact"
+   ],
+   "exhibits": [
+    "14"
+   ],
+   "evidence": [
+    "range",
+    "base rates"
+   ],
+   "choices": [
+    "filed change"
+   ],
+   "opening": "The filed change by coverage and the base rates that give it are below.",
+   "needs": [
+    "Copy the same percentages to application page 4, the template summary and the SERFF rate page."
+   ],
+   "prevent": "Show each source of change, in-force premium with its date, and current and proposed base rates by coverage. Match them to every other page.",
+   "answered": "Carriers revised the exhibit. A mismatch between pages was the most common reason.",
+   "filings": 10,
+   "examples": [
+    {
+     "filing": "PERR-134856483",
+     "date": "04/21/2026",
+     "question": "Review and revise ALL the applicable documents in SERFF per the requested changes. This includes Exhibit 14 - Rate Distribution; Exhibit 20 - Customer Dislocation; etc..."
+    },
+    {
+     "filing": "SFMA-133613518",
+     "date": "09/21/2023",
+     "question": "Revise exhibit 14 to show how the proposed total rate change is achieved by the base rate change shown in exhibit 14. Include the split of any fixed and variable premium, if applicable."
+    }
+   ]
+  },
+  {
+   "id": "exhibit 20",
+   "title": "What customers will see (Exhibit 20)",
+   "stage": "impact",
+   "patterns": [
+    "!exhibit #?20",
+    "dislocation",
+    "(5%|five percent) (bucket|band|increment)",
+    "(highest|maximum|largest).{0,60}(premium )?increase",
+    "policyholders? (will )?(receiv|impact|affect)",
+    "\\brisk profile",
+    "SERFF.{0,60}(maximum|minimum)"
+   ],
+   "exhibits": [
+    "20"
+   ],
+   "evidence": [
+    "impact"
+   ],
+   "choices": [],
+   "opening": "Policies by size of change are below, from pricing every policy in force on both sets of rates.",
+   "needs": [
+    "Give the reason for any increase of 25% or more, with the risk profile the state asks for."
+   ],
+   "prevent": "Use 5% bands with policy counts, current and proposed premium in total and on average, the highest increase in each and a total row. Match the largest changes to SERFF.",
+   "answered": "Carriers revised the exhibit, usually to add average premiums, totals or the highest increase in each band.",
+   "filings": 11,
+   "examples": [
+    {
+     "filing": "SFMA-134031650",
+     "date": "06/27/2024",
+     "question": "Revise exhibit 20 (Customer Dislocation) to show the dislocation by policy count and % by coverage. Currently, this split is only shown on a total coverage basis."
+    },
+    {
+     "filing": "CALC-134242288",
+     "date": "04/23/2025",
+     "question": "Please provide high level qualification on which type of insureds would result in largest dislocation (+50%, and -50%), and provide 2 examples of each insured"
+    }
+   ]
+  },
+  {
+   "id": "cap on increases",
+   "title": "Limiting increases for renewing customers",
+   "stage": "impact",
+   "patterns": [
+    "(rate|premium|renewal) cap",
+    "capping rule|\\bcap(ped|ping)?\\b.{0,40}(increase|renewal|premium|\\d+%)",
+    "premium (stability|transition)"
+   ],
+   "exhibits": [
+    "20"
+   ],
+   "evidence": [
+    "impact"
+   ],
+   "choices": [],
+   "opening": "The effect of the change with and without a limit is below, where one was set.",
+   "needs": [
+    "Provide the manual rule for the limit and how the premium given up is treated."
+   ],
+   "prevent": "Put the rule in the manual and show the impact with and without it.",
+   "answered": "",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "SFMA-133613518",
+     "date": "10/05/2023",
+     "question": "For the rental factor provide the range of per day limits capped at 80% (as opposed to the per occurrence limits). Please also provide the range of per day claim amounts (minimum and maximum) without capping."
+    }
+   ]
+  },
+  {
+   "id": "missing exhibits",
+   "title": "Exhibits or pages left out",
+   "stage": "intake",
+   "patterns": [
+    "(submit|provide|include|attach|missing).{0,60}(ALL|required|applicable|missing).{0,40}(exhibits?|items|documents)",
+    "please (submit|provide|include|attach|send) (the |a |an )?(prior |new |complete[d]? )?(\\\"?StdExh|exhibits?|standard exhibits|rate template|prior (approval )?rate)",
+    "filing checklist",
+    "basic compliance.{0,100}(submit|provide)"
+   ],
+   "exhibits": [],
+   "evidence": [
+    "package"
+   ],
+   "choices": [],
+   "opening": "This is what the filing holds against the state's list.",
+   "needs": [
+    "Attach each document named."
+   ],
+   "prevent": "Go through the state's checklist. Missing Exhibits 5, 7 or 8 sends the filing back.",
+   "answered": "Carriers sent the documents.",
+   "filings": 7,
+   "examples": [
+    {
+     "filing": "APCG-131307583",
+     "date": "10/18/2018",
+     "question": "State Tracking Number: 18-150 Company Tracking Number: PCG-CA-17-AU-01 For response letter on 10/02/2018, please provide Exhibit 4, 6, and 7 in Excel format as well."
+    },
+    {
+     "filing": "APCG-131307760",
+     "date": "03/27/2018",
+     "question": "State Tracking Number: 18-148 Company Tracking Number: PCG-CA-17-AU-01 Please provide \"StdExhTl_Ed10-24-2016.xlsm\" in xlsm format."
+    }
+   ]
+  },
+  {
+   "id": "excel and pdf",
+   "title": "File formats",
+   "stage": "intake",
+   "patterns": [
+    "(excel|xls[mx]?).{0,40}(format|version|file)",
+    "\\bPDF\\b.{0,60}(format|searchable|version|excel)",
+    "working excel|unprotected|password",
+    "file name"
+   ],
+   "exhibits": [],
+   "evidence": [
+    "package"
+   ],
+   "choices": [],
+   "opening": "This is what the filing holds against the state's list.",
+   "needs": [
+    "Send every exhibit as a working Excel file and a searchable PDF."
+   ],
+   "prevent": "Send each exhibit both ways, unlocked, with formulas working.",
+   "answered": "Carriers resent the files.",
+   "filings": 8,
+   "examples": [
+    {
+     "filing": "USAA-134046964",
+     "date": "03/20/2025",
+     "question": "Adjust the effective date if the initially proposed effective date has passed. Submit both the PDF and Excel files for the Exhibits, rate application, and ratemaking template."
+    },
+    {
+     "filing": "APCG-131307583",
+     "date": "04/23/2018",
+     "question": "State Tracking Number: 18-150 Company Tracking Number: PCG-CA-17-AU-01 Thank you for providing revised \"ClassPlanApplication041511_yr2017(update).xls\". However, PDF version is also required."
+    }
+   ]
+  },
+  {
+   "id": "template edition",
+   "title": "An outdated template or form",
+   "stage": "intake",
+   "patterns": [
+    "!(latest|current|newest|new|most recent|updated) (edition|version)s?",
+    "(outdated|old(er)?) (version|edition|template|form)",
+    "edition date|Ed ?\\d\\d-\\d\\d-\\d{4}",
+    "stacked rate change"
+   ],
+   "exhibits": [],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Move the figures to the edition the state names and resend it."
+   ],
+   "prevent": "Download the templates again on the day of filing.",
+   "answered": "Carriers resubmitted on the current edition.",
+   "filings": 9,
+   "examples": [
+    {
+     "filing": "APCG-131307760",
+     "date": "04/19/2018",
+     "question": "Please re-submit the rate template using the most recent edition found here: https://www.insurance.ca.gov/0250-insurers/0800- rate-filings/0200-prior-approval-factors/."
+    },
+    {
+     "filing": "WSUN-134058272",
+     "date": "04/11/2024",
+     "question": "Please use the new version of the 11/09/2023 Rate Template and 10/19/2023 Standard Exhibits. The new versions have been posted to the California Department of Insurance public website and SERFF."
+    }
+   ]
+  },
+  {
+   "id": "affidavit",
+   "title": "The signed affidavit",
+   "stage": "intake",
+   "patterns": [
+    "!affidavit",
+    "digital(ly)? sign|signature",
+    "declaration|penalty of perjury"
+   ],
+   "exhibits": [],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Send a newly signed affidavit with the right tracking number and date."
+   ],
+   "prevent": "Sign and date the affidavit within two days of filing, with this filing's tracking number.",
+   "answered": "Carriers sent a new affidavit.",
+   "filings": 6,
+   "examples": [
+    {
+     "filing": "SFMA-134750464",
+     "date": "11/26/2025",
+     "question": "Company tracking number provided on affidavit does not match SERFF, please re-upload with correct Company Tracking Number as shown in SERFF."
+    },
+    {
+     "filing": "PGAC-133924589",
+     "date": "12/20/2023",
+     "question": "Please update the Company Tracking Number on the Application and the Affidavit to reflect the Co Tr Num in SERFF: CA- NSTD-GPAC-23RR-1812"
+    }
+   ]
+  },
+  {
+   "id": "manual pages",
+   "title": "Manual pages",
+   "stage": "intake",
+   "patterns": [
+    "!approved the current.{0,20}version|product manual",
+    "(clean|marked|redline|side[- ]by[- ]side|mark-?up).{0,60}(manual|version|cop|page|rule)",
+    "(rate|rating|rule)s?(/rule)? manuals?",
+    "manual pages?|rule pages?"
+   ],
+   "exhibits": [
+    "12"
+   ],
+   "evidence": [
+    "base rates"
+   ],
+   "choices": [],
+   "opening": "The rate pages that change are listed below.",
+   "needs": [
+    "Send the clean, marked and complete current manual."
+   ],
+   "prevent": "Send clean and marked pages and a complete manual, with the same base rates as Exhibit 14.",
+   "answered": "Carriers sent the pages.",
+   "filings": 11,
+   "examples": [
+    {
+     "filing": "WSUN-134134042",
+     "date": "06/10/2024",
+     "question": "A marked-up copy of the current form. In the revised forms, underline any additions to and use brackets ([ ]) to identify any deletions from the current forms."
+    },
+    {
+     "filing": "WSUN-133545604",
+     "date": "02/14/2023",
+     "question": "Rate Manual should be listed and/or attached in the appropriate section (Rate/Rule Schedule tab) provided by SERFF- rather than in Supporting Documentation."
+    }
+   ]
+  },
+  {
+   "id": "underwriting guidelines",
+   "title": "Underwriting guidelines",
+   "stage": "intake",
+   "patterns": [
+    "!(clean|complete|current).{0,60}(underwriting|eligibility) guidelines",
+    "underwriting (guideline|guide|rule|manual)",
+    "eligibility (rule|requirement|guideline|criteria)",
+    "\\btier"
+   ],
+   "exhibits": [
+    "13"
+   ],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Send the complete current and proposed guidelines, marked for changes, or say that nothing changes."
+   ],
+   "prevent": "Attach complete guidelines even when nothing changes, and say so.",
+   "answered": "Carriers sent the guidelines.",
+   "filings": 5,
+   "examples": [
+    {
+     "filing": "MERY-135039801",
+     "date": "08/10/2026",
+     "question": "Note that a complete copy of the eligibility guidelines must be submitted with all rate filings. I could not locate your current UW with this filing."
+    },
+    {
+     "filing": "PERR-134824969",
+     "date": "02/19/2026",
+     "question": "We still cannot open the underwriting guidelines you have submitted. Please rename the file without the comma after the date (January 1,)."
+    }
+   ]
+  },
+  {
+   "id": "rating sample",
+   "title": "A worked rating example",
+   "stage": "intake",
+   "patterns": [
+    "!rating samples?",
+    "rating (sample|example|illustration|worksheet)",
+    "sample (rating|calculation|premium)",
+    "rate calculation|premium calculation|rating algorithm"
+   ],
+   "exhibits": [],
+   "evidence": [
+    "samples"
+   ],
+   "choices": [],
+   "opening": "Sample policies are priced step by step on both sets of rates.",
+   "needs": [
+    "Send the example as an unlocked Excel file."
+   ],
+   "prevent": "Attach a sample that follows the manual step by step to the final premium, in Excel.",
+   "answered": "Carriers sent a worked example.",
+   "filings": 6,
+   "examples": [
+    {
+     "filing": "GECC-134953695",
+     "date": "05/26/2026",
+     "question": "Submit 3 rating samples in Excel format. The Excel document should be unprotected with formulas intact. Additionally, please address the following items:"
+    },
+    {
+     "filing": "HMSS-134324747",
+     "date": "01/02/2025",
+     "question": "Please provide a rating sample in both Excel and PDF format. The Excel document should be unprotected with formulas intact"
+    }
+   ]
+  },
+  {
+   "id": "memo by coverage",
+   "title": "A memo without the change by coverage",
+   "stage": "intake",
+   "patterns": [
+    "(filing )?memo(randum)?",
+    "purpose of (the )?filing",
+    "cover letter"
+   ],
+   "exhibits": [
+    "1"
+   ],
+   "evidence": [
+    "range"
+   ],
+   "choices": [
+    "filed change"
+   ],
+   "opening": "The filed change for each coverage and overall is below.",
+   "needs": [
+    "Update the memo and resend it."
+   ],
+   "prevent": "Give the change for each coverage and overall in the memo, matching the application.",
+   "answered": "Carriers updated the memo.",
+   "filings": 4,
+   "examples": [
+    {
+     "filing": "USAA-135089791",
+     "date": "09/24/2026",
+     "question": "In your Filing Memorandum, please include specific proposed rate changes for each coverage in addition to the proposed overall rate change."
+    },
+    {
+     "filing": "USAA-135089830",
+     "date": "09/24/2026",
+     "question": "In your Filing Memorandum, please include specific proposed rate changes for each coverage in addition to the proposed overall rate change."
+    }
+   ]
+  },
+  {
+   "id": "application pages",
+   "title": "Entries on the application",
+   "stage": "intake",
+   "patterns": [
+    "(page|pg\\.?) ?\\d+ of the (rate |prior approval |filing )?(rate )?application",
+    "application'?s? page|application \\(?page|application pg",
+    "on (the|your) application",
+    "type of filing|filing type",
+    "(company|group) (name|structure)|NAIC (code|number)"
+   ],
+   "exhibits": [],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Correct the page and resend the application."
+   ],
+   "prevent": "Read the application against SERFF: filing type, companies, fees, page 9 and the effective date.",
+   "answered": "Carriers corrected the page.",
+   "filings": 6,
+   "examples": [
+    {
+     "filing": "APCG-134432425",
+     "date": "03/04/2025",
+     "question": "Complete Page 9 of the Rate Application: note that the number of forms attached under the SERFF Forms Schedule tab must match the number of forms listed on Page 9 of the Rate Application."
+    },
+    {
+     "filing": "WSUN-133545604",
+     "date": "02/14/2023",
+     "question": "Provide your company's most recent applicable CDI file number in this line, subline and/or program and, if applicable, the program name on page 1 of the application. The CDI File No. that you have provided, 20-1796 belongs to a different company."
+    }
+   ]
+  },
+  {
+   "id": "payment plans",
+   "title": "Payment plans",
+   "stage": "intake",
+   "patterns": [
+    "!payment (plan|option|frequenc)",
+    "2632\\.14|2022-10",
+    "(monthly|pay-?in-?full|down ?payment|installment (plan|option))"
+   ],
+   "exhibits": [
+    "12"
+   ],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Point to the manual page that lists every payment plan, its fees and any limits on who may use it."
+   ],
+   "prevent": "Put every payment plan in the manual (Bulletin 2022-10).",
+   "answered": "Carriers added the payment plan rule to the manual.",
+   "filings": 2,
+   "examples": [
+    {
+     "filing": "SFMA-133613518",
+     "date": "11/09/2023",
+     "question": "Please provide details of your premium payment plans in a document that is required to be filed with each and every rate filing, for example, your rate/rule manual or underwriting guidelines."
+    },
+    {
+     "filing": "AGMK-133603720",
+     "date": "09/08/2023",
+     "question": "Can you elaborate on any restrictions related to the reduction or limitation of these payment plan choices?"
+    }
+   ]
+  },
+  {
+   "id": "factor selection",
+   "title": "How a rating factor was chosen",
+   "stage": "class plan",
+   "patterns": [
+    "!exhibits? #?[46][A-C]?\\b.{0,160}(factor|table|tab|relativ)",
+    "(selected|proposed|indicated|current) (factor|relativit)",
+    "(factor|relativit)\\w*.{0,100}(indicat|support|select|justif|revers|direction)",
+    "credibility.{0,80}(factor|relativit|class)",
+    "(rating )?(factor|relativity) (change|revision)"
+   ],
+   "exhibits": [],
+   "evidence": [
+    "factors"
+   ],
+   "choices": [
+    "factors"
+   ],
+   "opening": "Current, indicated and selected factors are below.",
+   "needs": [
+    "Explain each selection that moves away from what the data shows."
+   ],
+   "prevent": "Explain every selected factor that does not move toward the indication.",
+   "answered": "Carriers gave reasons such as thin data, a smooth curve across levels, or limits on change.",
+   "filings": 3,
+   "examples": [
+    {
+     "filing": "CALC-134242288",
+     "date": "08/20/2025",
+     "question": "For exhibit 6A, please add another column named rate Impact, by calculating the difference between \"Final Filed Factor\" and \"Current Factor\", to reconcile with exhibit 8"
+    },
+    {
+     "filing": "PERR-133115361",
+     "date": "06/17/2022",
+     "question": "Exhibit 6 - Relativities for Each Rating Factor There are two different tables and factors for Academic Standing. Please correct and resubmit."
+    }
+   ]
+  },
+  {
+   "id": "factor weights",
+   "title": "Order and weight of the rating factors",
+   "stage": "class plan",
+   "patterns": [
+    "factor weight",
+    "(pump|temper)",
+    "2632\\.[5789]",
+    "(mandatory|optional) (rating )?factor",
+    "weight (order|of the)",
+    "!sequential analysis",
+    "proposition 103 factor"
+   ],
+   "exhibits": [],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Send the weight calculation and show that the first three factors outweigh each optional one in order."
+   ],
+   "prevent": "Check factor weights after any change in relativities.",
+   "answered": "Carriers adjusted factors until the weights were in order.",
+   "filings": 3,
+   "examples": [
+    {
+     "filing": "CALC-134242288",
+     "date": "02/04/2025",
+     "question": "Please provide rationale as you mentioned during the call, on why you deemed Gold Star Driver discount and Safe Driver discount to be appropriate to be considered as part of the first mandatory factor."
+    },
+    {
+     "filing": "APCG-131307583",
+     "date": "03/27/2018",
+     "question": "Please explain how the data were adjusted to reflect the effect of non-rating factors such as limits, deductibles, model years,…before starting the sequential analysis. Otherwise, please adjust the data."
+    }
+   ]
+  },
+  {
+   "id": "territory bands",
+   "title": "Frequency and severity bands",
+   "stage": "class plan",
+   "patterns": [
+    "!reversals?.{0,200}band|band.{0,200}reversal",
+    "(frequency|severity) band",
+    "\\b(zip codes?|territor(y|ies)|square miles)\\b",
+    "garaging"
+   ],
+   "exhibits": [],
+   "evidence": [
+    "factors"
+   ],
+   "choices": [
+    "factors"
+   ],
+   "opening": "Factors by territory are below where the run studies them.",
+   "needs": [
+    "Send the claims, exposures and square miles for each band."
+   ],
+   "prevent": "Show data for each band, at least 20 square miles each, with no unexplained reversals.",
+   "answered": "Carriers sent the support by ZIP code.",
+   "filings": 2,
+   "examples": [
+    {
+     "filing": "CALC-134242288",
+     "date": "06/24/2025",
+     "question": "Insurance Code 11628 (a) (2) requires at least 20 square miles for each band. Following bands still does not fit the 20 mile criteria: a. MP freq band 19 b. COLL freq band 19"
+    },
+    {
+     "filing": "APCG-131307583",
+     "date": "02/14/2019",
+     "question": "In the Exhibit 5 zip codes to rating bands assignments, the final frequency and severity bands selections should to be the same as indicated bands. Please correct."
+    }
+   ]
+  },
+  {
+   "id": "revenue neutral",
+   "title": "Whether a class plan change is revenue neutral",
+   "stage": "class plan",
+   "patterns": [
+    "!revenue[- ]neutral|rebas(e|ing)|rebalanc",
+    "off-?balance",
+    "exhibit #?10\\b.{0,60}base rate"
+   ],
+   "exhibits": [
+    "14"
+   ],
+   "evidence": [
+    "base rates",
+    "impact"
+   ],
+   "choices": [],
+   "opening": "The base rates were solved so that the plan gives the filed change on the policies in force.",
+   "needs": [],
+   "prevent": "Show the premium effect of each factor change and the base rates that offset it.",
+   "answered": "Carriers showed the offset by coverage.",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "CALC-134242288",
+     "date": "01/22/2025",
+     "question": "For exhibit 8, please provide an exhibit and the next level of calculations to show how the net combined class plan rebalance is calculated"
+    }
+   ]
+  },
+  {
+   "id": "rating model",
+   "title": "A rating model or outside symbols",
+   "stage": "class plan",
+   "patterns": [
+    "\\bGLM\\b|generalized linear|predictive model|model (documentation|checklist|validation|form)",
+    "\\bsymbols?\\b",
+    "price optimi[sz]ation",
+    "(third[- ]party|vendor) (model|data|score)",
+    "!model years? \\d{4}|models years? past",
+    "model years?",
+    "!vehicle (history|score)|transunion|carfax.{0,60}model|scoring model",
+    "!model (form|disclosure)"
+   ],
+   "exhibits": [],
+   "evidence": [
+    "factors"
+   ],
+   "choices": [
+    "factors"
+   ],
+   "opening": "The model evidence held in this run is listed below.",
+   "needs": [
+    "Send the state's model form, the vendor's documents and a statement on price optimization."
+   ],
+   "prevent": "Attach the model form and the validation, and state that no price optimization is used.",
+   "answered": "Carriers sent the documents, often marked confidential.",
+   "filings": 8,
+   "examples": [
+    {
+     "filing": "CALC-134242288",
+     "date": "05/20/2025",
+     "question": "For Exhibit 4, LPMP, what source is the complement of credibility here (Column 11)? Is that the model that ISO mentioned, which is GLM equivalent of Bailey's procedure?"
+    },
+    {
+     "filing": "SFMA-134031650",
+     "date": "07/26/2024",
+     "question": "Please remove all changes relating to your symbols from this filing. These must be filed separately in a class plan filing."
+    }
+   ]
+  },
+  {
+   "id": "driver rules",
+   "title": "Driver safety record and discount rules",
+   "stage": "class plan",
+   "patterns": [
+    "!mileage|\\bMVR\\b|years of (driving )?experience|driving (history|record)",
+    "good driver|driver (safety|training)|persistency|mature driver",
+    "(discount|surcharge)s?\\b",
+    "annual mileage|mileage (band|verif|estim)",
+    "at-?fault|conviction|violation|\\bpoints? (assign|charg)"
+   ],
+   "exhibits": [
+    "12"
+   ],
+   "evidence": [
+    "factors"
+   ],
+   "choices": [
+    "factors"
+   ],
+   "opening": "Any factors for this rule in the run are below.",
+   "needs": [
+    "Explain the rule and point to the manual page."
+   ],
+   "prevent": "Check the manual's rules on good drivers, mileage and discounts against the regulation.",
+   "answered": "Carriers clarified or rewrote the rule.",
+   "filings": 7,
+   "examples": [
+    {
+     "filing": "CALC-134242288",
+     "date": "02/04/2025",
+     "question": "For new drivers with 2 years of experience, if they don't have accident in the last two years, would they be considered as 2 or 10+ in the Safe Driver discount?"
+    },
+    {
+     "filing": "WSUN-132386744",
+     "date": "07/09/2020",
+     "question": "As mentioned in the underwriting guidelines, what is your self-certification guidelines? If an insured's driving record cannot be verified, how is it handled?"
+    }
+   ]
+  },
+  {
+   "id": "programs and companies",
+   "title": "Programs, companies and coverages in the filing",
+   "stage": "class plan",
+   "patterns": [
+    "(which|what) (program|compan)",
+    "group programs?",
+    "definitions? (for|of)",
+    "(program|compan(y|ies)).{0,60}(share|same|differ|written by|include)",
+    "(miscellaneous|non-?owner|motorcycle|classic|collector) (vehicle|program|auto)?"
+   ],
+   "exhibits": [
+    "1"
+   ],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Describe the programs and which company writes each."
+   ],
+   "prevent": "Describe each program and company in the memo.",
+   "answered": "Carriers explained the structure.",
+   "filings": 4,
+   "examples": [
+    {
+     "filing": "AGMK-134004687",
+     "date": "08/21/2024",
+     "question": "Provide your definition of reported and paid claim counts, and explain whether each typically includes or excludes closed with no payment."
+    },
+    {
+     "filing": "APCG-134432425",
+     "date": "05/07/2025",
+     "question": "Please clarify whether Company has always filed the Private Client Group Automobile Program as both Regular Vehicle and Collector Vehicle?"
+    }
+   ]
+  },
+  {
+   "id": "deemer waiver",
+   "title": "A waiver of the time limit",
+   "stage": "procedure",
+   "patterns": [
+    "!deemer",
+    "waive.{0,80}(time|provision|day)",
+    "!90-day (time frame|class plan)"
+   ],
+   "exhibits": [],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Decide on the waiver. If agreed, send the state's wording on company letterhead."
+   ],
+   "prevent": "Decide in advance who may sign a waiver. The state asks as the 60th day after public notice comes near.",
+   "answered": "Nearly every carrier sent the waiver.",
+   "filings": 30,
+   "examples": [
+    {
+     "filing": "WSUN-134134042",
+     "date": "08/01/2024",
+     "question": "Additional time is needed to review your filing. Our records indicate that the deemer date for this filing is August 20, 2024. In order for us to complete our review, we request a waiver of the deemer."
+    }
+   ]
+  },
+  {
+   "id": "effective date",
+   "title": "The effective date",
+   "stage": "procedure",
+   "patterns": [
+    "(new|revised|proposed|requested|updated|change).{0,40}effective date",
+    "effective date.{0,80}(update|revis|change|new|passed|realistic|later|confirm)",
+    "implementation date"
+   ],
+   "exhibits": [
+    "1"
+   ],
+   "evidence": [
+    "periods"
+   ],
+   "choices": [],
+   "opening": "The effective date in this run and what it drives are below.",
+   "needs": [
+    "Confirm the new dates for new business and renewals."
+   ],
+   "prevent": "Choose a date that leaves time for review. Trend periods move with it.",
+   "answered": "Carriers moved the date and reran the trend.",
+   "filings": 1,
+   "examples": [
+    {
+     "filing": "CALC-134242288",
+     "date": "09/24/2025",
+     "question": "What would be the new effective date if it is approved this week?"
+    }
+   ]
+  },
+  {
+   "id": "agreed changes",
+   "title": "Changes agreed with the state",
+   "stage": "procedure",
+   "patterns": [
+    "!(revise|update).{0,30}(all|rest of) the.{0,20}(documents|filing)|latest proposed rate|most recent proposed rate",
+    "we agree with",
+    "(update|revise) the rest of the filing",
+    "(amend|revise).{0,60}(rate|filing|application|request)",
+    "(counter|settle|negotiat|propos\\w+ (rate|overall)).{0,60}(offer|change|%)",
+    "public notice|re-?notice"
+   ],
+   "exhibits": [
+    "14",
+    "20"
+   ],
+   "evidence": [
+    "range",
+    "impact"
+   ],
+   "choices": [
+    "filed change"
+   ],
+   "opening": "The filed change by coverage now in the run is below.",
+   "needs": [
+    "Confirm that these are the agreed changes, then resend every document that shows them. A higher request than the public notice needs a new notice."
+   ],
+   "prevent": "Keep one source for the filed change, so that every page can be remade at once.",
+   "answered": "Carriers amended the request and resent every document.",
+   "filings": 4,
+   "examples": [
+    {
+     "filing": "PERR-134856483",
+     "date": "04/21/2026",
+     "question": "Review and/or revise the Maximum % Change and Minimum % Change is accurate in the Rate/Rule Schedule tab in SERFF. Please be sure it matches with the required changes."
+    },
+    {
+     "filing": "USAA-134046964",
+     "date": "03/20/2025",
+     "question": "Please update the proposed rate changes at the coverage level to reflect the most recent agreement among USAA, CDI and CWD. The following documents need to be revised:"
+    }
+   ]
+  },
+  {
+   "id": "earlier answer incomplete",
+   "title": "An earlier answer did not settle it",
+   "stage": "procedure",
+   "patterns": [
+    "(did not|does not|didn'?t|not) (sufficiently |fully |adequately )?(address|answer|respond|support)",
+    "(your|the|company'?s) (previous |prior |last |earlier )?response",
+    "follow[- ]?up"
+   ],
+   "exhibits": [],
+   "evidence": [],
+   "choices": [],
+   "opening": "",
+   "needs": [
+    "Read the earlier answer and add what it left out: a number, a date or a cause."
+   ],
+   "prevent": "Give a number and a cause in the first answer.",
+   "answered": "A second general answer usually brought a decision against the carrier's selection.",
+   "filings": 0,
+   "examples": []
+  }
+ ]
+}

@@ -67,6 +67,9 @@ package(run)                                  # the draft exhibits
 | refresh the band of past misses, or add filings to it | `run/data/past_misses.json` and `run/misses.py` |
 | add industry quarters | `run/data/industry_ca_personal_auto.csv` |
 | add an exhibit | `exhibits/filing.py` |
+| add a question the state asks, or its wording | `objections/question_bank.json` |
+| add a comparison the state makes | `objections/state_checks.py` |
+| add numbers a draft reply can use | `objections/evidence.py` |
 | add a California numbered exhibit | `exhibits/california.py` |
 | change what goes in a state form, or take a new edition of one | the form's file in `forms/`: its questions, cells and the labels it expects |
 | change the memorandum or a class plan write-up | `documents/ca_memorandum.py`, `documents/ca_classplan.py` |
