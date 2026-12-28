@@ -140,7 +140,31 @@ INDUSTRY_LOSSES = TableSpec("industry_losses", (
     _opt("coverage", meaning="the run's own coverage name; repeat a series for each coverage it stands for"),
 ), ("period_start", "coverage"))
 
-TABLES = {t.name: t for t in (POLICY_TRANSACTIONS, CLAIMS, CLAIM_TRANSACTIONS, EXPENSES, RATE_CHANGES, LOSS_SUMMARY, PREMIUM_SUMMARY, QUARTERLY_LOSSES, INDUSTRY_LOSSES, FEES)}
+CHARGED_PREMIUM = TableSpec("charged_premium", (
+    Field("policy_id"),
+    Field("coverage"),
+    Field("premium", "number", low=0, meaning="what the policy in force is charged for a full term, before fees"),
+    _opt("risk_id", meaning="the vehicle or other item, as the rated book names it"),
+    _opt("rated_on", "date", "the day whose rates were used: usually the start of the current term"),
+    _opt("current_rates", "flag", "whether the premium is on the current rates; overrides rated_on"),
+), ("policy_id", "risk_id", "coverage"))
+
+LOSS_REPORT = TableSpec("loss_report", (
+    Field("origin_start", "date", meaning="first day of the accident year or quarter"),
+    Field("evaluation_date", "date"),
+    _opt("paid_loss", "number"), _opt("paid_alae", "number"),
+    _opt("incurred_loss", "number", "paid plus case reserves"), _opt("incurred_alae", "number"),
+    _opt("reported", "number", "claims reported to date"),
+    _opt("coverage"), _opt("cat", "flag"),
+), ("origin_start", "evaluation_date", "coverage", "cat"))
+
+PREMIUM_REPORT = TableSpec("premium_report", (
+    Field("period_start", "date", meaning="first day of the calendar year or quarter"),
+    _opt("written_premium", "number"), _opt("earned_premium", "number"), _opt("written_exposure", "number"), _opt("earned_exposure", "number"),
+    _opt("coverage"),
+), ("period_start", "coverage"))
+
+TABLES = {t.name: t for t in (POLICY_TRANSACTIONS, CLAIMS, CLAIM_TRANSACTIONS, EXPENSES, RATE_CHANGES, LOSS_SUMMARY, PREMIUM_SUMMARY, QUARTERLY_LOSSES, INDUSTRY_LOSSES, FEES, CHARGED_PREMIUM, LOSS_REPORT, PREMIUM_REPORT)}
 
 
 @dataclass(frozen=True)

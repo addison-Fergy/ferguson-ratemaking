@@ -10,10 +10,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ..plan.charged import NAME as CHARGED
 from .choices import DEFAULT, Pick
 from .graph import content_hash
 
 SETTINGS = "settings"
+MANUAL = "rate manual check"
 
 
 @dataclass(frozen=True)
@@ -50,10 +52,17 @@ def items(run: Any) -> dict[str, tuple[Any, Any]]:
     out[SETTINGS] = ({f: getattr(s, f) for f in s.__dataclass_fields__ if f != "accepted"}, None)
     report = run["data checks"]
     for check, reason in (s.accepted or {}).items():
-        out[f"accepted data error/{check}"] = (reason, [(e.message, e.rows) for e in report.exceptions if e.check == check])
+        found = [(e.message, e.rows) for e in report.exceptions if e.check == check]
+        if check == CHARGED and "rate manual check" in run.graph.steps:
+            found = [(run["rate manual check"].message, ())]
+        out[f"accepted data error/{check}"] = (reason, found)
     warnings = [(e.check, e.message) for e in report.exceptions if e.severity != "error"]
     if warnings:
         out["data warnings"] = (warnings, None)
+    if "proposed plan" in run.graph.steps:
+        manual = run["rate manual check"] if "rate manual check" in run.graph.steps else None
+        if manual is None or manual.status == "too few":  # nobody has shown that the manual gives today's premiums
+            out[MANUAL] = ("not checked: no premiums charged were given" if manual is None else manual.message, None)
     splits = [(x.item, x.message) for x in run.concerns if x.item.startswith("expenses/")]
     if splits:
         out["expense warnings"] = (splits, None)

@@ -39,6 +39,7 @@ INPUTS: dict[str, str] = {
     "expenses": "expenses by year and category",
     "rating plan": "the current rating manual, entered as a rating plan",
     "book": "a listing of policies in force with their rating variables",
+    "charged_premium": "the premium each policy in force is charged, by coverage, to prove the rating manual",
     "new factors": "proposed factor tables",
     "model table": "a GLM coefficient table",
     "model predictions": "the model's own predictions for a sample of policies",
@@ -94,6 +95,7 @@ ABILITIES: tuple[Ability, ...] = (
     Ability("rate pages", (Route(("rating plan", "book"), "current and proposed pages with changes marked"),), after=("new base rates",)),
     Ability("factors from a carrier's GLM", (
         Route(("model table", "model predictions"), "read in and proved against the carrier's predictions"), Route(("model table",), "read in, without proof")), essential=False),
+    Ability("rate manual proved", (Route(("rating plan", "book", "charged_premium"), "every policy in force priced on the manual and compared with what it is charged"),), essential=False),
     Ability("factors from one-way analysis", (Route(("rating plan", "modeling data"), "losses against exposure or premium, by level of each rating variable"),), essential=False),
     Ability("factors from a new GLM", (Route(("modeling data",), "fitted here"),), essential=False),
 )

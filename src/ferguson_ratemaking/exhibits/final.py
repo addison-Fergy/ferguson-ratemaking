@@ -26,6 +26,7 @@ from .states import UnknownRequirement
 
 LAUNCH = ("CA", "personal auto")  # the first state and line, until another is chosen
 SITUATIONS = ("always", "rate change", "factor change", "rule change", "model", "variance", "super group", "group filing")
+ROUNDING = 0.001  # how far rounding the base rates may carry a coverage past the permitted range
 WHO = {"form": "fill in the state's form", "writing": "write", "signature": "sign", "carrier": "get from the carrier"}
 
 
@@ -150,6 +151,11 @@ def blockers(run: FilingRun, pack: Package | None = None) -> tuple[str, ...]:
     out = [f"{r.item} rests on too little data for the engine to choose; someone has to, with a reason" if r.item in choose
            else f"{r.item} {words[r.status].format(by=r.by)}" for r in run.review() if not r.approved or r.item in choose]
     out += [f"the filed change for {c} is outside the range California permits" for c in run.not_permitted]
+    if "proposed plan" in run.graph.steps:
+        for c, change in run["proposed plan"][1].change_by_coverage.items():
+            p = run[f"indication/{c}"].permitted
+            if p is not None and p.allows(float(run[f"filed/{c}"].value)) and not p.allows(change, ROUNDING):
+                out.append(f"rounded as the manual prints them, the {c} base rates change premium by {change:+.2%}, outside the range California permits")
     for s in run.studies:
         out += [f"{f.exhibit.title}: {', '.join(f.unexplained)} strays from the indication without a reason" for f in factor_exhibits(run, s.table) if f.unexplained]
     if pack is not None:

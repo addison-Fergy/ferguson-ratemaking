@@ -21,6 +21,8 @@ from typing import Any, Iterable, Mapping, Sequence
 import pandas as pd
 
 from ..data.checks import Check
+from ..data.repair import drop_repeated_claims
+from ..data.reports import is_report
 from ..data.schema import DataException, Loaded
 from ..plan.book import Book
 from ..plan.model import Plan
@@ -116,6 +118,7 @@ class FilingRun:
             settings.method, settings.coverages, settings.california, settings.modeled_cat, settings.reinsurance
         )
         self.tables = dict(tables)
+        self.reports = tuple(k for k in tables if is_report(k, self.sources.tables))
         self.approvals = tuple(approvals)
         self.studies, self.models = tuple(studies), dict(models or {})
         self.current_plan, self.new_plan = current_plan, new_plan
@@ -141,7 +144,7 @@ class FilingRun:
                     f"the new and current plans must price the same coverages to measure a change; {', '.join(sorted(odd))} is in only one"
                 )
         has_plan = settings.plan_changes and current_plan is not None and book is not None
-        steps = {s.name: s for s in filing_steps(settings, has_plan, self.sources, self.studies)}
+        steps = {s.name: s for s in filing_steps(settings, has_plan, self.sources, self.studies, self.reports)}
         for s in self.replace_steps:
             steps[s.name] = s
         self.graph = Graph(list(steps.values()))
@@ -153,6 +156,7 @@ class FilingRun:
             e for t in tables.values() if isinstance(t, Loaded) for e in t.exceptions
         ) + _mismatched(tables, settings, self.sources)
         given["extra checks"] = self.extra_checks
+        given["report definitions"] = {k: tables[k].definitions for k in self.reports if isinstance(tables[k], Loaded)}
         if has_plan:
             given |= {
                 "current plan": current_plan,
@@ -411,6 +415,19 @@ class FilingRun:
             "new data: " + ", ".join(tables),
             tables=now,
             choices=[c for c in self.choices.values() if same or c.reviewed],
+        )
+
+    def without_repeated_claims(self, by: str, reason: str = "") -> "FilingRun":
+        """Take out exact copies of claims and of their payments. Claims that share a number but differ are left, and still stop the run."""
+        c, t = self.tables["claims"], self.tables["claim_transactions"]
+        frame = lambda x: x.frame if isinstance(x, Loaded) else x
+        fixed = drop_repeated_claims(frame(c), frame(t))
+        if not fixed.removed:
+            raise ValueError("no claim is listed twice with the same facts" + (f"; {len(fixed.left)} numbers repeat: {fixed.why}" if fixed.left else ""))
+        put = lambda x, f: replace(x, frame=f) if isinstance(x, Loaded) else f
+        return self._with(
+            f"{fixed.message}, by {by}" + (f" ({reason})" if reason else ""),
+            tables=self.tables | {"claims": put(c, fixed.claims), "claim_transactions": put(t, fixed.transactions)},
         )
 
     def with_new_factors(self, factors: Sequence[Any]) -> "FilingRun":
