@@ -139,7 +139,7 @@
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
     "last_checked": "2026-12-24",
-    "note": "the engine takes the premium trend as a judgment and does not fit it"
+    "note": "the engine fits the premium trend from quarterly premium at current rates; the points must match the loss trend's"
    },
    {
     "id": "exhibit 6",

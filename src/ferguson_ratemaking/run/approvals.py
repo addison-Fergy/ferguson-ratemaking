@@ -98,7 +98,8 @@ def _resolved(run: Any, name: str) -> tuple[Any, Any]:
         i = run[f"indication/{of}"]
         return float(run[f"filed/{of}"].value), (i.indicated_change, i.credibility_weighted_change, i.permitted)
     if kind == "premium trend":
-        return value, run[f"premium/{of}"]
+        t = run[f"premium trend/{of}"]
+        return t.annual, t.data
     return value, None
 
 

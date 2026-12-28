@@ -31,7 +31,10 @@ INPUTS: dict[str, str] = {
     "loss_summary.incurred_excess": "losses above the large loss cap, in their own column of the triangles",
     "loss_summary.cat": "catastrophe losses shown apart from the rest in the triangles",
     "claims.cat_code": "catastrophe codes on the claim list",
-    "quarterly_losses": "claims closed with payment and dollars paid by quarter",
+    "quarterly_losses": "claims closed with payment, claims reported and dollars paid by quarter",
+    "quarterly_losses.closed_loss": "all dollars ever paid on the claims closed in each quarter, partial payments included",
+    "fees": "policy fees and flat charges that count as premium, by year and coverage",
+    "industry_losses": "industry paid claims, losses and exposure by quarter for the state, such as ISO Fast Track",
     "rate_changes": "the history of rate changes with effective dates",
     "expenses": "expenses by year and category",
     "rating plan": "the current rating manual, entered as a rating plan",
@@ -64,6 +67,7 @@ ABILITIES: tuple[Ability, ...] = (
     Ability("premium at current rates", (
         Route(("policy_transactions", "rate_changes"), "each transaction restated by the changes made after its term began"),
         Route(("premium_summary", "premium_summary.on_level_premium", "rate_changes"), "the carrier's own restated premium, or the parallelogram method"),
+        Route(("premium_summary", "premium_summary.on_level_premium"), "the carrier's own restated premium"),
         Route(("premium_summary", "rate_changes"), "the parallelogram method on yearly premium"))),
     Ability("ultimate losses", (
         Route(_DETAIL_LOSS, "triangles built from claim detail at any cap"),
@@ -92,6 +96,12 @@ ABILITIES: tuple[Ability, ...] = (
         Route(("model table", "model predictions"), "read in and proved against the carrier's predictions"), Route(("model table",), "read in, without proof")), essential=False),
     Ability("factors from one-way analysis", (Route(("rating plan", "modeling data"), "losses against exposure or premium, by level of each rating variable"),), essential=False),
     Ability("factors from a new GLM", (Route(("modeling data",), "fitted here"),), essential=False),
+)
+
+# the state's formula brings its own expense provision, so no expense table is needed, and it counts fees as premium
+CALIFORNIA: tuple[Ability, ...] = (
+    *(Ability(a.name, (Route((), "the state's efficiency standard, given in the settings"),)) if a.name == "expense provisions" else a for a in ABILITIES),
+    Ability("fees counted as premium", (Route(("fees",), "added to the premium of the years used, not trended or restated"),), essential=False),
 )
 
 
@@ -168,8 +178,8 @@ def inventory(tables: Mapping[str, pd.DataFrame | Loaded], *, valuation: Any = N
             if wanted and set(wanted) <= dates and len(wanted) > 1:
                 have.add("loss_summary:valuations")
         if name == "premium_summary":
-            by = f.groupby(f.period_start.dt.year).period_start.nunique()
-            if (f.period_start.dt.month.isin([1, 4, 7, 10])).all() and (by.iloc[:-1] == 4).all() and by.max() == 4:
+            starts = pd.DatetimeIndex(f.period_start.unique()).sort_values()  # a first year may be partial, as in a 27 quarter exhibit
+            if len(starts) >= 4 and starts.month.isin([1, 4, 7, 10]).all() and (starts == pd.date_range(starts[0], periods=len(starts), freq="QS")).all():
                 have.add("premium_summary:quarterly")
     return frozenset(have)
 
@@ -204,7 +214,10 @@ def _with(name: str, have: frozenset[str]) -> frozenset[str]:
 
 
 def readiness(tables: Mapping[str, pd.DataFrame | Loaded], *, valuation: Any = None, also: Iterable[str] = (), abilities: Sequence[Ability] = ABILITIES) -> Readiness:
-    """What can run now, what is missing for the rest, and what each missing input would change."""
+    """What can run now, what is missing for the rest, and what each missing input would change.
+
+    For a filing on California's formula, pass ``abilities=CALIFORNIA``.
+    """
     have = inventory(tables, valuation=valuation, also=also)
     now = _solve(have, abilities)
     statuses = []

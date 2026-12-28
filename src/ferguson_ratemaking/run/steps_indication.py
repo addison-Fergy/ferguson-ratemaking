@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from __future__ import annotations
-
 from dataclasses import replace
 from typing import Any, Mapping, Sequence
 
 import pandas as pd
 
 from ..credibility import credibility_weighted, square_root_credibility
-from ..data.aggregate import premium_by_period
+from ..data.aggregate import premium_by_period, year_lag, year_of
 from ..data import summary as totals
 from ..indication import ExperienceYear, loss_ratio_indicated_change, loss_ratio_indication
 from ..timeutil import year_fraction
@@ -19,24 +17,65 @@ from .choices import Decided, decide
 from .methods import california, pure_premium
 from .results import CoverageIndication, Expenses
 from .settings import DETAIL, ExpenseRule, Sources
+from .growth import is_quarterly
 from .steps_experience import _for
 
 
-def _total_premium(g: Mapping[str, Any], sources: Sources) -> pd.DataFrame:
-    """Every coverage together, by calendar year."""
+def _total_premium(g: Mapping[str, Any], sources: Sources, begins: int = 1) -> pd.DataFrame:
+    """Every coverage together, by year."""
     if sources.premium == "totals":
-        return totals.premium_years(g["premium_summary"], g["settings.valuation"])
+        return totals.premium_years(g["premium_summary"], g["settings.valuation"], begins)
     return (
-        premium_by_period(g["policy_transactions"], g["settings.valuation"], by=())
-        .assign(year=lambda d: d.period_start.dt.year)
+        premium_by_period(g["policy_transactions"], g["settings.valuation"], by=(), year_begins=begins)
+        .assign(year=lambda d: year_of(d.period_start, begins))
         .set_index("year")
     )
+
+
+def _fees(c: str, sources: Sources):
+    """Fees that count as premium, by year. A fee on the whole policy is shared by earned premium."""
+
+    def step(g: Mapping[str, Any]) -> dict[int, float]:
+        begins, f = g["settings.year_begins"], g["fees"]
+        f = f[f.period_start <= pd.Timestamp(g["settings.valuation"])]
+        named = f.coverage.notna() if "coverage" in f else pd.Series(False, index=f.index)
+        by_year = lambda x: x.amount.groupby(year_of(x.period_start, begins)).sum()
+        mine, shared = by_year(f[named & (f.coverage == c)] if named.any() else f.iloc[:0]), by_year(f[~named])
+        prem, everyone = g[f"premium/{c}"].earned_premium, None
+        out = {}
+        for y in prem.index:
+            out[int(y)] = float(mine.get(y, 0.0))
+            if y in shared.index and prem[y]:
+                everyone = _total_premium(g, sources, begins).earned_premium if everyone is None else everyone
+                out[int(y)] += float(shared[y] * prem[y] / everyone[y])
+        return {y: x for y, x in out.items() if y in set(mine.index) | set(shared.index)}
+
+    return step
+
+
+def _calendar_premium(g: Mapping[str, Any], sources: Sources, c: str | None) -> pd.DataFrame:
+    """Premium by calendar year, to set beside calendar year expenses, when the run's own years start in another month."""
+    cut = pd.Timestamp(g["settings.valuation"])
+    if sources.premium == "detail":
+        t = g["policy_transactions"]
+        f = premium_by_period(t if c is None else _for(t, c), cut, by=()).assign(year=lambda d: d.period_start.dt.year).set_index("year", drop=False)
+        begun = t.booked_date.min()
+    else:
+        s = g["premium_summary"]
+        s = s if c is None else totals.one_coverage(s, c, "premium summary")
+        if not is_quarterly(s):
+            raise ValueError("expenses are by calendar year and the premium years start in another month: send premium by quarter")
+        f, begun = totals.premium_years(s, cut), s.period_start.min()
+    whole = [y for y in f.index if (y < cut.year or (cut.month, cut.day) == (12, 31)) and pd.Timestamp(int(y), 1, 1) >= begun.normalize().replace(day=1)]
+    return f.loc[whole]
 
 
 def _paid(g: Mapping[str, Any], sources: Sources, c: str | None, years: Sequence[int]) -> float:
     """Loss and ALAE paid in the calendar years, by coverage or in all."""
     if sources.losses == "totals":
-        s = g["loss_summary"]
+        s, begins = g["loss_summary"], g["settings.year_begins"]
+        if begins != 1:
+            raise ValueError("ULAE is by calendar year and the triangles are not, so payments cannot be matched; send claim detail, or leave ULAE out")
         grew = totals.calendar_paid(
             totals.losses(
                 s if c is None else totals.one_coverage(s, c, "loss summary"),
@@ -60,14 +99,17 @@ def _paid(g: Mapping[str, Any], sources: Sources, c: str | None, years: Sequence
 
 def _expenses(c: str, sources: Sources = DETAIL):
     def step(g: Mapping[str, Any]) -> Expenses:
+        if not sources.expenses:
+            return Expenses(0.0, 0.0, {}, 0.0)  # the California formula has the state's standard instead
         everything, rules = g["expenses"], g["settings.expense_rules"]
-        prem = g[f"premium/{c}"]
+        fiscal = g["settings.year_begins"] != 1
+        prem = _calendar_premium(g, sources, c) if fiscal else g[f"premium/{c}"]
         by_cov = "coverage" in everything and everything.coverage.notna().any()
         e = _for(everything, c) if by_cov else everything
         years = sorted(set(e.calendar_year.astype(int)) & set(prem.index))[-3:]
         if not years:
             raise ValueError("no expense year matches a premium year")
-        company = _total_premium(g, sources)
+        company = _calendar_premium(g, sources, None) if fiscal else _total_premium(g, sources)
         base = prem if by_cov else company
         denominators = {k: base[f"{k}_premium"] for k in ("written", "earned") if f"{k}_premium" in base}
         table = e[e.calendar_year.isin(years)].groupby("category").amount.sum()
@@ -150,10 +192,10 @@ def _by_exposure(
     return float(dollars.sum()) / float(prem[column][years].sum()), variable, {y: float(dollars[y]) for y in years}
 
 
-def _loads(c: str):
+def _loads(c: str, fees: bool = False):
     def step(g: Mapping[str, Any]) -> dict[str, Decided]:
         s = g[f"losses/{c}"]
-        now = s[s.evaluation_date == s.evaluation_date.max()].assign(year=lambda d: d.origin_start.dt.year)
+        now = s[s.evaluation_date == s.evaluation_date.max()].assign(year=lambda d: year_of(d.origin_start, g["settings.year_begins"]))
         plain, cat = (
             now[~now["cat"]].set_index("year"),
             now[now["cat"]].groupby("year")[["incurred_loss", "incurred_alae"]].sum().sum(axis=1),
@@ -161,8 +203,9 @@ def _loads(c: str):
         excess = plain.incurred_excess if "incurred_excess" in plain else plain.incurred_loss * 0.0
         below = plain.incurred_loss + plain.incurred_alae
         prem, level = g[f"premium/{c}"].earned_premium, g[f"on-level/{c}"].value
-        on = pd.Series({y: float(p) * level.get(y, 1.0) for y, p in prem.items()})
-        n = g["settings.years"]
+        fee = g[f"fees/{c}"] if fees else {}
+        on = pd.Series({y: float(p) * level.get(y, 1.0) + fee.get(y, 0.0) for y, p in prem.items()})
+        n = _count_of_years(g, c)
         # a year with premium and no claims counts as one of the years
         below = below.reindex(below.index.union(prem.index[prem > 0]), fill_value=0.0)
 
@@ -179,6 +222,11 @@ def _loads(c: str):
         }
 
     return step
+
+
+def _count_of_years(g: Mapping[str, Any], c: str) -> int:
+    n = g["settings.years"]
+    return n[c] if isinstance(n, Mapping) else n
 
 
 def _profit(g: Mapping[str, Any]) -> Decided:
@@ -199,15 +247,19 @@ def _outside_loads(c: str):
     return step
 
 
-def _indication(c: str, method: str = "loss ratio"):
+def _indication(c: str, method: str = "loss ratio", fees: bool = False):
     def step(g: Mapping[str, Any]) -> CoverageIndication:
         term, life = g["settings.term_months"] / 12, g["settings.in_effect_months"] / 12
         start = year_fraction(g["settings.effective"])
         to_loss, to_prem = average_accident_date_future(start, term, life), average_written_date_future(start, life)
-        trend, ptrend = g[f"trend/{c}"].annual, float(g[f"choice.premium trend/{c}"])
+        trend, ptrend = g[f"trend/{c}"].annual, g[f"premium trend/{c}"].annual
         prem, level, exp = g[f"premium/{c}"], g[f"on-level/{c}"].value, g[f"expenses/{c}"]
         ult = {u.year: u for u in g[f"ultimates/{c}"]}
-        years = [y for y in sorted(ult) if y in prem.index and prem.earned_premium[y] > 0][-g["settings.years"] :]
+        years = [y for y in sorted(ult) if y in prem.index and prem.earned_premium[y] > 0][-_count_of_years(g, c) :]
+        middle = 0.5 - year_lag(g["settings.year_begins"])  # of a year, from January 1 of the year it is named for
+        fee = g[f"fees/{c}"] if fees else {}
+        if fees and set(years) - set(fee):
+            raise ValueError(f"the fees have nothing for {', '.join(map(str, sorted(set(years) - set(fee))))}; give a zero if there were none")
         if not years:
             raise ValueError("no year has both premium and losses")
         ulae = 0.0 if method == "california" else exp.ulae  # that formula's expense standard already covers it
@@ -221,11 +273,12 @@ def _indication(c: str, method: str = "loss ratio"):
                     y,
                     float(prem.earned_premium[y]),
                     level.get(y, 1.0),
-                    trend_factor(ptrend, max(to_prem - (y + 0.5 - term / 2), 0.0)),
+                    trend_factor(ptrend, max(to_prem - (y + middle - term / 2), 0.0)),
                     u.reported if u.reported else u.selected,
                     shown,
-                    trend_factor(trend, max(to_loss - (y + 0.5), 0.0)),
+                    trend_factor(trend, max(to_loss - (y + middle), 0.0)),
                     1.0 + ulae,
+                    fee.get(y, 0.0),
                 )
             )
         loads = g[f"loads/{c}"]

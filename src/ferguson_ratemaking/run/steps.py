@@ -17,6 +17,7 @@ from .factors import EXPERIENCE, FactorSelection, FactorStudy, factor_evidence, 
 from .results import Impact
 from .settings import DETAIL, Settings, Sources
 from .graph import Step
+from .growth import CALIFORNIA_WINDOWS
 from .steps_experience import (
     _checks,
     _gate,
@@ -28,10 +29,14 @@ from .steps_experience import (
     _on_level,
     _on_level_totals,
     _trend,
+    _growth,
+    _premium_series,
+    _premium_trend,
+    _industry_series,
     _trend_series,
     _ultimates,
 )
-from .steps_indication import _expenses, _loads, _profit, _outside_loads, _indication, _filed, _overall
+from .steps_indication import _expenses, _fees, _loads, _profit, _outside_loads, _indication, _filed, _overall
 
 
 def _factor_evidence(study: FactorStudy):
@@ -101,12 +106,13 @@ def filing_steps(
     s: Settings, has_plan: bool, sources: Sources = DETAIL, studies: Sequence[FactorStudy] = ()
 ) -> list[Step]:
     data = sources.tables
-    detail = sources == DETAIL
+    detail = sources.detail
+    rule = CALIFORNIA_WINDOWS if s.method == "california" else None
     steps = [
         Step(
             "data checks",
             _checks,
-            (*data, "rate_changes", "expenses", "extra checks", "loading exceptions", "settings.valuation"),
+            (*data, "rate_changes", *(("expenses",) if sources.expenses else ()), "extra checks", "loading exceptions", "settings.valuation", "settings.year_begins"),
             "Data checks",
         ),
         Step("data accepted", _gate, ("data checks", "settings.accepted"), "Data checks"),
@@ -118,27 +124,27 @@ def filing_steps(
             Step(
                 f"premium/{c}",
                 _premium(c),
-                ("data accepted", "policy_transactions", "settings.valuation"),
+                ("data accepted", "policy_transactions", "settings.valuation", "settings.year_begins"),
                 f"Premium, {c}",
             )
             if sources.premium == "detail"
             else Step(
                 f"premium/{c}",
                 _premium_totals(c),
-                ("data accepted", "premium_summary", "settings.valuation"),
+                ("data accepted", "premium_summary", "settings.valuation", "settings.year_begins"),
                 f"Premium, {c}",
             ),
             Step(
                 f"losses/{c}",
                 _losses(c),
-                ("data accepted", "claims", "claim_transactions", "settings.valuation", "settings.loss_cap"),
+                ("data accepted", "claims", "claim_transactions", "settings.valuation", "settings.loss_cap", "settings.year_begins"),
                 f"Losses, {c}",
             )
             if sources.losses == "detail"
             else Step(
                 f"losses/{c}",
                 _loss_totals(c),
-                ("data accepted", "loss_summary", "settings.valuation", "settings.loss_cap"),
+                ("data accepted", "loss_summary", "settings.valuation", "settings.loss_cap", "settings.year_begins"),
                 f"Losses, {c}",
             ),
             Step(
@@ -155,6 +161,7 @@ def filing_steps(
                     "rate_changes",
                     "settings.valuation",
                     "settings.effective",
+                    "settings.year_begins",
                     f"premium/{c}",
                     *k("on-level method"),
                 ),
@@ -169,6 +176,7 @@ def filing_steps(
                     "settings.effective",
                     "settings.past_terms",
                     "settings.term_months",
+                    "settings.year_begins",
                     f"premium/{c}",
                     *k("on-level method"),
                 ),
@@ -181,20 +189,80 @@ def filing_steps(
                     "data accepted",
                     *data,
                     "settings.valuation",
-                    *(() if detail else (f"losses/{c}", f"premium/{c}")),
+                    *(() if detail else (f"losses/{c}", f"premium/{c}", "settings.year_begins")),
+                ),
+                f"Loss trend, {c}",
+            ),
+            *(
+                (
+                    Step(
+                        f"industry trend/{c}",
+                        _industry_series(c),
+                        ("data accepted", "industry_losses", "settings.valuation"),
+                        f"Loss trend, {c}",
+                    ),
+                )
+                if c in sources.industry
+                else ()
+            ),
+            Step(
+                f"premium series/{c}",
+                _premium_series(c, sources),
+                ("data accepted", "policy_transactions", "rate_changes", f"on-level/{c}", "settings.valuation", "settings.effective", "settings.year_begins")
+                if sources.premium == "detail"
+                else (
+                    "data accepted",
+                    "premium_summary",
+                    "rate_changes",
+                    f"premium/{c}",
+                    f"on-level/{c}",
+                    "settings.valuation",
+                    "settings.effective",
+                    "settings.past_terms",
+                    "settings.term_months",
+                    "settings.year_begins",
+                ),
+                f"Premium trend, {c}",
+            ),
+            Step(
+                f"growth/{c}",
+                _growth(c, s.coverages, c in sources.industry, rule),
+                (
+                    *(f"trend series/{x}" for x in s.coverages),
+                    *((f"industry trend/{c}",) if c in sources.industry else ()),
+                    f"premium series/{c}",
+                    "settings.method",
+                ),
+                f"Allowed growth, {c}",
+            ),
+            Step(
+                f"premium trend/{c}",
+                _premium_trend(c, rule is not None),
+                (f"premium series/{c}", *((f"trend/{c}",) if rule else ()), "settings.method", *k("premium trend")),
+                f"Premium trend, {c}",
+            ),
+            *(
+                (Step(f"fees/{c}", _fees(c, sources), (*data, f"premium/{c}", "settings.valuation", "settings.year_begins"), f"Fees, {c}"),)
+                if sources.fees
+                else ()
+            ),
+            Step(
+                f"trend/{c}",
+                _trend(c, s.coverages, c in sources.industry, rule),
+                (
+                    f"growth/{c}",
+                    *(f"trend series/{x}" for x in s.coverages),
+                    *((f"industry trend/{c}",) if c in sources.industry else ()),
+                    "settings.method",
+                    *k("loss trend"),
                 ),
                 f"Loss trend, {c}",
             ),
             Step(
-                f"trend/{c}",
-                _trend(c, s.coverages),
-                (*(f"trend series/{x}" for x in s.coverages), *k("loss trend")),
-                f"Loss trend, {c}",
-            ),
-            Step(
                 f"ultimates/{c}",
-                _ultimates(c),
+                _ultimates(c, s.method == "california"),
                 (
+                    "settings.method",
                     f"losses/{c}",
                     f"development/{c}",
                     f"premium/{c}",
@@ -208,24 +276,27 @@ def filing_steps(
                 f"expenses/{c}",
                 _expenses(c, sources),
                 (
-                    "expenses",
+                    *(("expenses",) if sources.expenses else ()),
                     *data,
                     f"premium/{c}",
                     "settings.expense_rules",
                     "settings.ulae_category",
                     "settings.valuation",
+                    "settings.year_begins",
                     *(() if sources.losses == "detail" else ("settings.loss_cap",)),
                 ),
                 f"Expenses, {c}",
             ),
             Step(
                 f"loads/{c}",
-                _loads(c),
+                _loads(c, sources.fees),
                 (
                     f"losses/{c}",
                     f"premium/{c}",
                     f"on-level/{c}",
+                    *((f"fees/{c}",) if sources.fees else ()),
                     "settings.years",
+                    "settings.year_begins",
                     *k("excess load", "catastrophe ratio"),
                 ),
                 f"Large loss and catastrophe loads, {c}",
@@ -238,7 +309,7 @@ def filing_steps(
             ),
             Step(
                 f"indication/{c}",
-                _indication(c, s.method),
+                _indication(c, s.method, sources.fees),
                 (
                     f"premium/{c}",
                     f"on-level/{c}",
@@ -246,14 +317,17 @@ def filing_steps(
                     f"ultimates/{c}",
                     f"expenses/{c}",
                     f"loads/{c}",
+                    f"premium trend/{c}",
+                    *((f"fees/{c}",) if sources.fees else ()),
                     "settings.years",
+                    "settings.year_begins",
                     "settings.term_months",
                     "settings.in_effect_months",
                     "settings.effective",
                     "profit provision",
                     f"outside loads/{c}",
                     "choice.full credibility claims",
-                    *k("premium trend", "complement"),
+                    *k("complement"),
                     *(
                         k("fixed expense", "fixed expense trend", "outside pure premium")
                         if s.method == "pure premium"

@@ -28,6 +28,9 @@ run["indication/PD"].indicated_change         # any step, by name
 run = run.choose("loss trend/PD", 0.05, "actuary", "recent quarters")   # gives a new run
 run.concerns                                  # where the data does not settle a judgment, and why
 run.trend_options("PD")                       # every trend on offer, and the change each would give
+run.growth_options("PD")                      # each loss trend the state allows with its premium trend, and the change it gives
+run["growth/PD"].reasons                      # why the engine recommends one of them
+run = run.choose_growth("PD", "reported frequency and severity, 16 points", "actuary", "why")   # chooses both trends at once
 run.review()                                  # every judgment, and who approved it
 package(run)                                  # the draft exhibits
 ```
@@ -38,7 +41,9 @@ package(run)                                  # the draft exhibits
 
 - **Steps.** A step has a name such as `indication/PD` and lists what it reads. `run/steps.py` lists them all. A step sees only what it names, so a change redoes only what depends on it.
 - **Choices.** Every judgment is a named choice with a value, a source and a reason. Nothing is judged silently: a default is marked as not reviewed.
-- **Weak trends wait for a person.** A run always gives a draft number. When the claims leave the yearly trend open by more than 3 points either way, `approve` and the final package refuse the engine's own trend until someone chooses one with a reason.
+- **Weak trends wait for a person.** A run always gives a draft number. When the claims leave the yearly trend open by more than 3 points either way, or the last three years or the industry's trend sit more than 5 points from the engine's, `approve` and the final package refuse the engine's own trend until someone chooses one with a reason. This applies only where the other readings would move the overall change by 2 points or more; `run.small_concerns` lists the rest.
+- **Two trends.** Losses and premium both grow, and only the difference moves a rate. The premium trend is fitted from the premium table; send it by quarter. In California the two must use the same number of points, so choosing the loss trend moves the premium trend unless someone sets it.
+- **Years.** A year is named for the calendar year it ends in, and may start in any month. The loss triangles set the month.
 - **Runs never change.** `choose`, `with_settings` and `with_tables` give a new run that shares finished work with the old one.
 - **Errors stop the run.** Data errors must be fixed or accepted with a reason.
 
@@ -51,6 +56,7 @@ package(run)                                  # the draft exhibits
 | change how a step is calculated | `run/steps_experience.py` or `run/steps_indication.py` |
 | add a step or change what it reads | `run/steps.py` |
 | add a setting or a judgment | `run/settings.py` |
+| change how growth is fitted or recommended, or add a state's trend rule | `run/growth.py` |
 | add an exhibit | `exhibits/filing.py` |
 | add a state rule or document list | `exhibits/state_requirements.json`, `exhibits/package_lists.json` |
 

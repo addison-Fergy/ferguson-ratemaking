@@ -8,6 +8,7 @@ from typing import Any, Mapping
 
 from ..credibility import classical_full_credibility_claims
 from .choices import Choice, Pick
+from .growth import FITTED, RECOMMENDED, SAME_POINTS
 from .methods import California, ModeledCat, Reinsurance, TargetReturn
 
 RUN_TABLES = (
@@ -19,6 +20,8 @@ RUN_TABLES = (
     "premium_summary",
     "loss_summary",
     "quarterly_losses",
+    "industry_losses",
+    "fees",
 )
 
 
@@ -55,7 +58,7 @@ class Settings:
     coverages: tuple[str, ...]
     valuation: date
     effective: date  # when the new rates start
-    years: int = 5  # accident years in the indication
+    years: int | Mapping[str, int] = 5  # accident years in the indication, or the number for each coverage
     term_months: int = 12  # policy length going forward
     in_effect_months: int = 12  # how long the new rates are expected to last
     loss_cap: float | None = None  # per claim (or occurrence); the excess is spread over all years
@@ -72,7 +75,33 @@ class Settings:
     modeled_cat: Mapping[str, ModeledCat] | None = None  # by coverage
     reinsurance: Mapping[str, Reinsurance] | None = None
     target_return: TargetReturn | None = None  # makes "target return" a choice for the profit provision
+    # month accident years start in; None reads it from the loss triangles, and is January for detailed records
+    year_begins: int | None = None
     plan_changes: bool = True  # build the proposed plan when a rating plan and book are given
+
+    def __post_init__(self) -> None:
+        if self.year_begins is not None and self.year_begins not in range(1, 13):
+            raise ValueError("years begin in a month from 1 to 12")
+        if isinstance(self.years, Mapping) and set(self.years) != set(self.coverages):
+            raise ValueError("give the number of years for every coverage, or one number for all")
+
+    def years_for(self, coverage: str) -> int:
+        return self.years[coverage] if isinstance(self.years, Mapping) else self.years
+
+
+def year_begins(s: Settings, tables: Mapping[str, Any]) -> int:
+    """The month the run's years start in: as set, or as the loss triangles have it."""
+    seen = None
+    if not {"claims", "claim_transactions"} <= set(tables) and "loss_summary" in tables:
+        t = getattr(tables["loss_summary"], "frame", tables["loss_summary"])
+        months = set(t.origin_start.dropna().dt.month) if "origin_start" in t else set()
+        seen = months.pop() if len(months) == 1 else None
+    if s.year_begins is None:
+        return seen or 1
+    if seen is not None and seen != s.year_begins:
+        name = lambda m: date(2000, m, 1).strftime("%B")
+        raise ValueError(f"the settings start each year in {name(s.year_begins)}, but the loss triangles start theirs in {name(seen)}")
+    return s.year_begins
 
 
 @dataclass(frozen=True)
@@ -82,9 +111,13 @@ class Sources:
     premium: str  # detail | totals
     losses: str
     quarterly: bool = True  # is there a quarterly loss series to fit trends to
+    industry: tuple[str, ...] = ()  # coverages with an industry loss series to weight their trends with
+    expenses: bool = True  # False when the California formula runs without an expense table
+    fees: bool = False
+    restated: bool = False  # no rate changes are listed, but the carrier gives its premium at current rates
 
     @classmethod
-    def of(cls, tables: Mapping[str, Any]) -> "Sources":
+    def of(cls, tables: Mapping[str, Any], method: str = "loss ratio") -> "Sources":
         gone = []
         premium = "detail" if "policy_transactions" in tables else "totals" if "premium_summary" in tables else ""
         losses = (
@@ -98,10 +131,18 @@ class Sources:
             gone.append("policy_transactions or premium_summary")
         if not losses:
             gone.append("claims and claim_transactions, or loss_summary")
-        gone += [t for t in ("rate_changes", "expenses") if t not in tables]
+        frame = lambda k: getattr(tables[k], "frame", tables[k])
+        restated = premium == "totals" and "on_level_premium" in (p := frame("premium_summary")) and bool(p.on_level_premium.notna().all())
+        restated = restated and ("rate_changes" not in tables or not len(frame("rate_changes")))
+        # California's formula uses the state's expense standard, not the carrier's expenses
+        gone += [t for t in ("rate_changes", "expenses") if t not in tables and not (t == "expenses" and method == "california") and not (t == "rate_changes" and restated)]
         if gone:
             raise ValueError(f"the run needs {'; '.join(gone)}")
-        return cls(premium, losses, losses == "detail" or "quarterly_losses" in tables)
+        return cls(premium, losses, losses == "detail" or "quarterly_losses" in tables, _industry(tables), "expenses" in tables, "fees" in tables, restated)
+
+    @property
+    def detail(self) -> bool:
+        return self.premium == self.losses == "detail"
 
     @property
     def tables(self) -> tuple[str, ...]:
@@ -109,37 +150,53 @@ class Sources:
             *(("policy_transactions",) if self.premium == "detail" else ("premium_summary",)),
             *(("claims", "claim_transactions") if self.losses == "detail" else ("loss_summary",)),
             *(("quarterly_losses",) if self.losses == "totals" and self.quarterly else ()),
+            *(("industry_losses",) if self.industry else ()),
+            *(("fees",) if self.fees else ()),
         )
+
+
+def _industry(tables: Mapping[str, Any]) -> tuple[str, ...]:
+    if "industry_losses" not in tables:
+        return ()
+    t = getattr(tables["industry_losses"], "frame", tables["industry_losses"])
+    if "coverage" not in t or t.coverage.isna().any():
+        raise ValueError("every row of the industry losses has to name the run's coverage it stands for")
+    return tuple(sorted(t.coverage.unique()))
 
 
 DETAIL = Sources("detail", "detail")
 
 
-# Severity plus half of the frequency change (frequency swings rarely last), weighted with the other coverages where a
-# coverage has few claims. It missed by less than the latest 12 rolling points on synthetic carriers and on unrelated
-# simulated histories. It is a starting point for a person, not a finding.
-DEFAULT_TREND = "weighted with the book, separate "
+# Severity plus a quarter of the frequency change, weighted with the industry's trend, or with the run's other
+# coverages where there is no industry series. Frequency swings rarely last: counting all or half of the 2020 drop
+# missed by more on California industry data, three carriers' filed experience and simulated histories. No method
+# tried came close on the first two (typical misses of 12 to 15 points a year), so it is a starting point for a
+# person, not a finding.
+DEFAULT_TREND = {True: "weighted with the industry, separate ", False: "weighted with the book, separate "}
+
+
+CALIFORNIA_CLAIMS = 3000  # claims for full credibility, not counting those closed without payment
 
 
 def standard_choices(s: Settings, *, profit: float = 0.05, sources: Sources = DETAIL) -> tuple[Choice, ...]:
     """A starting point for every judgment, marked as not reviewed."""
-    trend = DEFAULT_TREND + ("quarters" if sources.quarterly else "years")
+    unit, ca = "quarters" if sources.quarterly else "years", s.method == "california"
     if s.target_return is not None and s.method != "california":
         profit = Pick("target return")  # type: ignore[assignment]
-    level = "by policy" if sources.premium == "detail" else "parallelogram"
+    level = "by policy" if sources.premium == "detail" else "carrier's own" if sources.restated else "parallelogram"
     out = [
         Choice("profit provision", profit),
-        Choice("full credibility claims", round(classical_full_credibility_claims(0.90, 0.05))),
+        Choice("full credibility claims", CALIFORNIA_CLAIMS if ca else round(classical_full_credibility_claims(0.90, 0.05))),
     ]
     for c in s.coverages:
         out += [
-            Choice(f"development/{c}", Pick("volume weighted, all years")),
+            Choice(f"development/{c}", Pick("volume weighted, last 3" if ca else "volume weighted, all years")),
             Choice(f"tail/{c}", 1.0),
             Choice(f"loss basis/{c}", "incurred"),
             Choice(f"ultimate method/{c}", "chain ladder"),
             Choice(f"expected loss ratio/{c}", None),
-            Choice(f"loss trend/{c}", Pick(trend)),
-            Choice(f"premium trend/{c}", 0.0),
+            Choice(f"loss trend/{c}", Pick(RECOMMENDED if ca else DEFAULT_TREND[c in sources.industry] + unit)),
+            Choice(f"premium trend/{c}", Pick(SAME_POINTS if ca else FITTED)),
             Choice(f"on-level method/{c}", level),
             Choice(f"excess load/{c}", Pick("all years")),
             Choice(

@@ -6,6 +6,7 @@ with the run, and with any other document's numbers (a memo, a state form).
 """
 from __future__ import annotations
 
+import calendar
 from dataclasses import dataclass, replace
 from typing import Any, Mapping, Sequence
 
@@ -39,7 +40,7 @@ def facts(run: FilingRun) -> dict[str, Any]:
         out |= {f"premium at current rates/{c}": w[c], f"indicated change/{c}": i.indicated_change, f"credibility/{c}": i.credibility, f"claims/{c}": i.claims,
                 f"complement/{c}": i.complement, f"credibility weighted change/{c}": i.credibility_weighted_change, f"filed change/{c}": float(run[f"filed/{c}"].value),
                 f"loss ratio/{c}": i.loss_ratio, f"fixed expense/{c}": e.fixed, f"variable expense/{c}": e.variable, f"ulae/{c}": e.ulae, f"loss trend/{c}": t.annual,
-                f"premium trend/{c}": float(run.choices[f"premium trend/{c}"].value), f"excess load/{c}": i.excess_load, f"catastrophe ratio/{c}": i.cat_ratio,
+                f"premium trend/{c}": run[f"premium trend/{c}"].annual, f"excess load/{c}": i.excess_load, f"catastrophe ratio/{c}": i.cat_ratio,
                 f"permissible loss ratio/{c}": i.exhibit.variable_permissible_loss_ratio, f"tail/{c}": d.tail}
         if i.pure_premium is not None:
             p = i.pure_premium
@@ -74,16 +75,18 @@ def summary_exhibit(run: FilingRun) -> Exhibit:
 
 def indication_exhibit(run: FilingRun, c: str) -> Exhibit:
     i = run[f"indication/{c}"]
-    x = i.exhibit
+    x, paid = i.exhibit, any(y.fees for y in i.exhibit.years)
     cols = [Column("year", "Year", "text", formula="(1)"), Column("premium", "Earned premium", "money", formula="(2)"), Column("level", "Current rate factor", "factor", 4, "(3)"),
-            Column("ptrend", "Premium trend", "factor", 4, "(4)"), Column("projected", "Projected premium", "money", 0, "(2) x (3) x (4)", adds=True),
+            Column("ptrend", "Premium trend", "factor", 4, "(4)"), *([Column("fees", "Fees", "money", formula="(4a)", adds=True)] if paid else []),
+            Column("projected", "Projected premium", "money", 0, "(2) x (3) x (4)" + (" + (4a)" if paid else ""), adds=True),
             Column("reported", "Reported loss and ALAE", "money", formula="(6)"), Column("dev", "To ultimate", "factor", 4, "(7)"), Column("trend", "Loss trend", "factor", 4, "(8)"),
             Column("ulae", "ULAE", "factor", 4, "(9)"), Column("losses", "Projected loss and LAE", "money", 0, "(6) x (7) x (8) x (9)", adds=True), Column("ratio", "Loss ratio", "percent", 1, "(10) / (5)")]
     rows = [{"year": str(y.year), "premium": y.earned_premium, "level": y.current_rate_level_factor, "ptrend": y.premium_trend_factor, "projected": y.projected_premium,
              "reported": y.reported_loss_and_alae, "dev": y.loss_development_factor, "trend": y.loss_trend_factor, "ulae": y.ulae_factor, "losses": y.projected_loss_and_lae,
-             "ratio": y.projected_loss_ratio} for y in x.years]
+             "ratio": y.projected_loss_ratio} | ({"fees": y.fees} if paid else {}) for y in x.years]
     return exhibit(f"Indication, {c}", f"Loss ratio by year, {c}", cols, rows, total={"ratio": x.weighted_loss_ratio},
-                   facts={"premium": f"earned premium/{c}/{{}}", "level": f"on-level factor/{c}/{{}}"}, footnotes=["losses exclude catastrophes and amounts above the cap"])
+                   facts={"premium": f"earned premium/{c}/{{}}", "level": f"on-level factor/{c}/{{}}"}, footnotes=["losses exclude catastrophes and amounts above the cap",
+                   *([f"each year ends with {calendar.month_name[run.year_begins - 1]} of the year shown"] if run.year_begins != 1 else [])])
 
 
 def change_exhibit(run: FilingRun, c: str) -> Exhibit:
@@ -194,6 +197,27 @@ def trend_exhibit(run: FilingRun, c: str) -> Exhibit:
         Column("sr2", "R-squared", "factor", 2), Column("premium", "Pure premium", "percent", 1)], [*rows, {"points": "selected", "premium": t.annual}], footnotes=[
             f"selected: {t.label}", *([f"this coverage's own data gives {t.range[0]:.1%} to {t.range[1]:.1%} a year (95% range)"] if t.range else []), *(f"weak trend: {x}" for x in t.concerns)])
     return replace(out, marks=(Mark(len(rows), "premium", f"loss trend/{c}"),))
+
+
+def premium_trend_exhibit(run: FilingRun, c: str) -> Exhibit:
+    t = run[f"premium trend/{c}"]
+    out = exhibit(f"Premium trend, {c}", f"Annual premium trend at current rates, {c}", [Column("fit", "Fit", "text"), Column("annual", "Annual change", "percent", 1)],
+                  [*({"fit": k, "annual": v} for k, v in t.options.items()), {"fit": "selected", "annual": t.annual}],
+                  footnotes=[f"selected: {t.label}", *([f"the fitted trend lies between {t.range[0]:.1%} and {t.range[1]:.1%} a year (95% range)"] if t.range else []), *t.concerns])
+    return replace(out, marks=(Mark(len(t.options), "annual", f"premium trend/{c}"),))
+
+
+def growth_exhibit(run: FilingRun, c: str) -> Exhibit | None:
+    """Every trend the state allows, and the change each would give. None where no rule limits the choice."""
+    view = run[f"growth/{c}"]
+    if view is None or not view.options:
+        return None
+    rows = [{"trend": r["trend"], "loss": r["loss"], "premium": r["premium"], "net": r["net"], "z": r["credibility"], "change": r["change"],
+             "mark": ", ".join(k for k in ("recommended", "chosen") if r[k])} for r in run.growth_options(c)]
+    return exhibit(f"Allowed trends, {c}", f"Trends the state allows, {c}", [
+        Column("trend", "Loss trend", "text"), Column("loss", "Losses, a year", "percent", 1), Column("premium", "Premium, a year", "percent", 1), Column("net", "Net", "percent", 1),
+        Column("z", "Credibility", "percent", 0), Column("change", "Highest permitted change", "percent", 1), Column("mark", "", "text")], rows,
+        footnotes=["premium uses the same number of points as losses", *view.reasons])
 
 
 def trend_test_exhibit(run: FilingRun, c: str) -> Exhibit:
@@ -349,7 +373,9 @@ def package(run: FilingRun, *, samples: int = 10, describe: Sequence[str] = (), 
     if terms is not None:
         out.append(terms)
     for c in run.settings.coverages:
-        out += [indication_exhibit(run, c), change_exhibit(run, c), *development_exhibit(run, c), ultimate_exhibit(run, c), trend_exhibit(run, c), trend_test_exhibit(run, c), expense_exhibit(run, c)]
+        out += [indication_exhibit(run, c), change_exhibit(run, c), *development_exhibit(run, c), ultimate_exhibit(run, c), trend_exhibit(run, c), trend_test_exhibit(run, c), premium_trend_exhibit(run, c)]
+        allowed = growth_exhibit(run, c)
+        out += [*([allowed] if allowed is not None else []), *([expense_exhibit(run, c)] if run.sources.expenses else [])]
     for s in run.studies:
         out += [f.exhibit for f in factor_exhibits(run, s.table)]
     out.append(judgment_exhibit(run))

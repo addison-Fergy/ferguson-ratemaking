@@ -120,11 +120,27 @@ QUARTERLY_LOSSES = TableSpec("quarterly_losses", (
     Field("period_start", "date", meaning="first day of the calendar quarter"),
     Field("claims", "number", low=0, meaning="claims closed with payment in the quarter, without catastrophes"),
     Field("loss", "number", meaning="loss and ALAE paid in the quarter, without catastrophes"),
+    _opt("reported", "number", "claims reported in the quarter, without catastrophes", low=0),
+    _opt("closed_loss", "number", "everything ever paid on the claims closed in the quarter, without catastrophes"),
     _opt("earned_exposure", "number", "for the quarter; needed when the premium table is yearly", low=0),
     _opt("earned_premium", "number"), _opt("coverage"),
 ), ("period_start", "coverage"))
 
-TABLES = {t.name: t for t in (POLICY_TRANSACTIONS, CLAIMS, CLAIM_TRANSACTIONS, EXPENSES, RATE_CHANGES, LOSS_SUMMARY, PREMIUM_SUMMARY, QUARTERLY_LOSSES)}
+FEES = TableSpec("fees", (
+    Field("period_start", "date", meaning="first day of the month, quarter or year"),
+    Field("amount", "number", low=0, meaning="fees and flat charges that count as premium but are not in the premium tables"),
+    _opt("coverage", meaning="blank for a fee on the whole policy, which is shared by earned premium"),
+), ("period_start", "coverage"))
+
+INDUSTRY_LOSSES = TableSpec("industry_losses", (
+    Field("period_start", "date", meaning="first day of the calendar quarter"),
+    Field("earned_exposure", "number", low=0),
+    Field("claims", "number", low=0, meaning="the industry's paid claims in the quarter, such as ISO Fast Track for the state"),
+    Field("loss", "number", meaning="the industry's paid losses in the quarter"),
+    _opt("coverage", meaning="the run's own coverage name; repeat a series for each coverage it stands for"),
+), ("period_start", "coverage"))
+
+TABLES = {t.name: t for t in (POLICY_TRANSACTIONS, CLAIMS, CLAIM_TRANSACTIONS, EXPENSES, RATE_CHANGES, LOSS_SUMMARY, PREMIUM_SUMMARY, QUARTERLY_LOSSES, INDUSTRY_LOSSES, FEES)}
 
 
 @dataclass(frozen=True)
