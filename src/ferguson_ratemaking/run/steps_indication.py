@@ -249,10 +249,10 @@ def _outside_loads(c: str):
 
 
 def average_term(g: Any, detail: bool) -> float:
-    """Average policy term in years, over the policies sold where the data shows them. California trends to it."""
+    """Average policy term in years, over the policies sold where the data shows them. California trends to it, in whole months as its template asks."""
     t = g["policy_transactions"] if detail else None
     mix = _past_terms(g) if t is None else term_mix(getattr(t, "frame", t))
-    return float(sum(months * share for months, share in mix.items())) / 12.0
+    return round(float(sum(months * share for months, share in mix.items()))) / 12.0
 
 
 def _indication(c: str, method: str = "loss ratio", fees: bool = False, detail: bool = False):

@@ -160,7 +160,7 @@ def fill(blank: str | Path | Form, run: FilingRun, answers: Mapping[str, Any] | 
         form.put(GENERAL, cell, v, what)
     form.show(CREDIBILITY)
     if terms:
-        form.put(GENERAL, "C61", round(sum(m * w for m, w in terms.items()), 4), "average policy term")
+        form.put(GENERAL, "C61", round(sum(m * w for m, w in terms.items())), "average policy term")
         for k, (m, w) in enumerate(sorted(terms.items())):
             form.put(TERMS, f"A{7 + k}", m, "policy term in months")
             form.put(TERMS, f"B{7 + k}", w, "share of policies")

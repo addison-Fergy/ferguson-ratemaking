@@ -16,7 +16,7 @@ from ..exhibits.consistency import ConsistencyReport
 from ..exhibits.filing import Package, package
 from ..exhibits.sheet import Column, Exhibit, exhibit
 from ..forms import ca_application, ca_rate_template, ca_standard_exhibits
-from ..forms.questions import WHO, Filled, Missing, Question
+from ..forms.questions import Filled, Missing, Question
 from ..run.filing import FilingRun
 from . import ca_memorandum, excel, word
 from .writeup import Writeup

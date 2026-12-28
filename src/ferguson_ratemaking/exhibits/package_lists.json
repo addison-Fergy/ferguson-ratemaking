@@ -14,7 +14,8 @@
     "who": "form",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24"
+    "last_checked": "2026-12-28",
+    "note": "documents.california fills it in"
    },
    {
     "id": "affidavit",
@@ -38,7 +39,8 @@
     "who": "writing",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24"
+    "last_checked": "2026-12-28",
+    "note": "documents.california drafts it"
    },
    {
     "id": "rate template",
@@ -52,8 +54,8 @@
     "who": "form",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24",
-    "note": "every coverage needs its own page, including those whose rate does not change"
+    "last_checked": "2026-12-28",
+    "note": "documents.california fills it in"
    },
    {
     "id": "standard exhibits",
@@ -64,7 +66,8 @@
     "who": "form",
     "source": "CDI Prior Approval Rate Filing Information page",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors",
-    "last_checked": "2026-12-24"
+    "last_checked": "2026-12-28",
+    "note": "documents.california fills it in"
    },
    {
     "id": "stacked rate changes",
@@ -75,7 +78,8 @@
     "who": "form",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24"
+    "last_checked": "2026-12-28",
+    "note": "documents.california fills it in"
    },
    {
     "id": "exhibit 1",
@@ -120,12 +124,12 @@
     "asks": "How premium is brought to the current rate level.",
     "when": "rate change",
     "shows": [
-     "Indication, {coverage}"
+     "Exhibit 4"
     ],
     "who": "carrier",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24",
+    "last_checked": "2026-12-28",
     "confirmed": false,
     "note": "title taken from the 2011 edition"
    },
@@ -134,11 +138,15 @@
     "title": "Premium Trend",
     "asks": "27 quarters of exposure, premium and premium at current rates, with fitted trends.",
     "when": "rate change",
-    "shows": [],
+    "shows": [
+     "Exhibit 5, {coverage}",
+     "Exhibit 5 selection, {coverage}",
+     "Exhibit 5 factors, {coverage}"
+    ],
     "who": "carrier",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24",
+    "last_checked": "2026-12-28",
     "note": "the engine fits the premium trend from quarterly premium at current rates; the points must match the loss trend's"
    },
    {
@@ -188,23 +196,25 @@
     "asks": "The catastrophe factor from long-term experience, for coverages where catastrophes occur.",
     "when": "rate change",
     "shows": [
-     "Change, {coverage}"
+     "Exhibit 9"
     ],
     "who": "carrier",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24"
+    "last_checked": "2026-12-28"
    },
    {
     "id": "exhibit 11",
     "title": "Ancillary Income",
     "asks": "Ancillary income by type.",
     "when": "rate change",
-    "shows": [],
+    "shows": [
+     "Exhibit 11"
+    ],
     "who": "carrier",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24"
+    "last_checked": "2026-12-28"
    },
    {
     "id": "exhibit 13",
@@ -223,26 +233,25 @@
     "asks": "How the change is spread among programs, coverages or territories.",
     "when": "rate change",
     "shows": [
-     "Summary",
-     "Off-balance"
+     "Exhibit 14"
     ],
     "who": "carrier",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24"
+    "last_checked": "2026-12-28"
    },
    {
     "id": "exhibit 15",
-    "title": "Exhibit 15",
-    "asks": "Listed among the exhibits every rate filing submits.",
+    "title": "Rate Classification Relativities",
+    "asks": "Support for changed classification relativities. Personal auto files a class plan instead.",
     "when": "rate change",
     "shows": [],
     "who": "carrier",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24",
-    "confirmed": false,
-    "note": "its title and content were not readable in the current instructions"
+    "last_checked": "2026-12-28",
+    "confirmed": true,
+    "note": "does not apply to personal auto"
    },
    {
     "id": "exhibit 17",
@@ -269,17 +278,32 @@
     "last_checked": "2026-12-24"
    },
    {
-    "id": "exhibits 19 to 21",
-    "title": "Exhibits 19, 20 and 21",
-    "asks": "Listed among the exhibits every rate filing submits.",
+    "id": "exhibit 19",
+    "title": "Supplemental Information",
+    "asks": "Anything else that supports the filing.",
     "when": "rate change",
-    "shows": [],
+    "shows": [
+     "Change, {coverage}",
+     "Indication, {coverage}"
+    ],
     "who": "carrier",
     "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
     "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
-    "last_checked": "2026-12-24",
-    "confirmed": false,
-    "note": "their titles and content were not readable in the current instructions"
+    "last_checked": "2026-12-28"
+   },
+   {
+    "id": "exhibit 20",
+    "title": "Customer Dislocation",
+    "asks": "Policies by size of premium change in 5% steps, by coverage, and who gets increases over 25%.",
+    "when": "rate change",
+    "shows": [
+     "Exhibit 20",
+     "Exhibit 20, {coverage}"
+    ],
+    "who": "carrier",
+    "source": "CDI Prior Approval Rate Filing Instructions, November 2, 2026 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/0200-prior-approval-factors/upload/PriorAppRateFilingInstructions.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "rate manual",
@@ -334,9 +358,10 @@
     "when": "factor change",
     "shows": [],
     "who": "writing",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28",
+    "note": "documents.ca_classplan drafts it"
    },
    {
     "id": "class plan exhibit 2",
@@ -345,9 +370,9 @@
     "when": "factor change",
     "shows": [],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "class plan exhibit 3",
@@ -356,9 +381,10 @@
     "when": "factor change",
     "shows": [],
     "who": "writing",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28",
+    "note": "documents.ca_classplan drafts it"
    },
    {
     "id": "class plan exhibit 4",
@@ -367,9 +393,10 @@
     "when": "factor change",
     "shows": [],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28",
+    "note": "exhibits.classplan makes it from class plan experience"
    },
    {
     "id": "class plan exhibit 5",
@@ -378,9 +405,10 @@
     "when": "factor change",
     "shows": [],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28",
+    "note": "exhibits.classplan makes it from class plan experience"
    },
    {
     "id": "class plan exhibit 6",
@@ -391,9 +419,9 @@
      "Factor support: *"
     ],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "class plan exhibit 7",
@@ -402,9 +430,10 @@
     "when": "factor change",
     "shows": [],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28",
+    "note": "exhibits.classplan makes it from class plan experience"
    },
    {
     "id": "class plan exhibit 8",
@@ -415,9 +444,9 @@
      "Off-balance"
     ],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "class plan exhibit 9",
@@ -428,9 +457,9 @@
      "Off-balance"
     ],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "class plan exhibit 10",
@@ -441,9 +470,9 @@
      "Sample risk*"
     ],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "class plan exhibit 11",
@@ -452,9 +481,9 @@
     "when": "factor change",
     "shows": [],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "class plan exhibit 12",
@@ -465,9 +494,9 @@
      "Rate page: *"
     ],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "class plan exhibit 13",
@@ -476,9 +505,9 @@
     "when": "factor change",
     "shows": [],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "class plan exhibit 14",
@@ -487,9 +516,9 @@
     "when": "factor change",
     "shows": [],
     "who": "carrier",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    },
    {
     "id": "class plan application",
@@ -498,9 +527,9 @@
     "when": "factor change",
     "shows": [],
     "who": "form",
-    "source": "CDI Class Plan Application Instructions, February 4, 2011 edition",
-    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_04_11.pdf",
-    "last_checked": "2026-12-24"
+    "source": "CDI Class Plan Application Instructions, February 10, 2020 edition",
+    "url": "https://www.insurance.ca.gov/0250-insurers/0800-rate-filings/upload/Class-Plan-Instructions-02_10_2020.pdf",
+    "last_checked": "2026-12-28"
    }
   ]
  }

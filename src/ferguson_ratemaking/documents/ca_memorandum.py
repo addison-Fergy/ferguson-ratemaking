@@ -133,7 +133,7 @@ def memorandum(run: FilingRun, pack: Package, answers: Mapping[str, Any] | None 
     d.section("premium", "4. Premium")
     how = sorted({run[f"on-level/{c}"].label for c in cov})
     d.section("rate level", "Premium at current rates", f"Earned premium was brought to current rates by {_join(how)}, from the rate changes listed in Exhibit 2. Exhibit 4 shows the factors." if how != ["entered"] else "Earned premium was brought to current rates with the insurer's own factors, shown in Exhibit 4.", level=2)
-    d.section("premium trend", "Premium trend", f"Premium at current rates, per earned exposure (one insured car for one year), was measured over years that end each quarter, and an exponential curve was fitted to 8, 12, 16, 20 and 24 points. "
+    d.section("premium trend", "Premium trend", "Premium at current rates, per earned exposure (one insured car for one year), was measured over years that end each quarter, and an exponential curve was fitted to 8, 12, 16, 20 and 24 points. "
               "The number of points selected for each coverage is the number selected for its loss trend, because the Department asks for the same period in both. Exhibit 5 shows the data, all fits and the factors.",
               *[f"* {say(c)}: {{{{premium trend/{c}|percent 1+}}}} a year ({run[f'premium trend/{c}'].label})." for c in cov], said("mix changes"), level=2)
 
