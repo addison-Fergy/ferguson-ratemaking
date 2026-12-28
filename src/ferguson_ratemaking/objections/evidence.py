@@ -50,6 +50,11 @@ class Source:
         return tuple(f for f in self.findings if f.topic in topics and f.coverage in (coverage, ""))
 
 
+def _numbered(s: Source, name: str, otherwise: tuple[str, ...]) -> tuple[str, ...]:
+    """The state's own exhibits by that number where the package holds them, else the engine's documents."""
+    return tuple(e.id for e in (s.package.exhibits if s.package else ()) if e.id == name or e.id.startswith((name + " ", name + ","))) or otherwise
+
+
 def _percent(x: float) -> str:
     return f"{x:+.1%}"
 
@@ -274,7 +279,7 @@ def impact(s: Source, c: str) -> Evidence:
              f"The largest increase is {_percent(float(d.max()))} and the largest decrease {_percent(float(d.min()))}. {n:,} policies rise 25% or more."]
     if x.drivers:
         lines.append(f"The largest effects on one policy come from {', '.join(k.name for k in x.drivers[:3])}.")
-    return Evidence(tuple(lines), ("Rate impact, uncapped", "Rate impact drivers", "Sample risks"))
+    return Evidence(tuple(lines), _numbered(s, "Exhibit 20", ("Rate impact, uncapped", "Rate impact drivers", "Sample risks")))
 
 
 def base_rates(s: Source, c: str) -> Evidence:
@@ -289,7 +294,7 @@ def base_rates(s: Source, c: str) -> Evidence:
                 b = was[t.name].get(cells)
                 if b is not None and (not cells or c in cells or c.lower() in t.name.lower()):
                     lines.append(f"{t.name}{' ' + ' / '.join(map(str, cells)) if cells else ''}: {b:,.4g} now, {v:,.4g} proposed ({v / b - 1:+.1%}).")
-    return Evidence(tuple(lines), ("Off-balance",), missing=() if lines else ("base rates for {c}",))
+    return Evidence(tuple(lines), _numbered(s, "Exhibit 14", ("Off-balance",)), missing=() if lines else ("base rates for {c}",))
 
 
 def factors(s: Source, c: str) -> Evidence:

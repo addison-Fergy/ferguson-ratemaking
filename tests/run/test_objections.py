@@ -1,4 +1,5 @@
 """Objection letters: reading them, expecting them, and drafting answers that say only what the run knows."""
+from dataclasses import replace
 from datetime import date, datetime
 
 import pytest
@@ -213,3 +214,14 @@ def test_every_kind_of_evidence_reads_the_run(run, pack):
             assert e.lines or e.missing, name
             made = {d.id for d in pack.documents}
             assert not e.lines or name == "factors" or set(e.exhibits) <= made | {"Contents", "Allowed trends, BI"}, (name, set(e.exhibits) - made)
+
+
+def test_the_states_exhibit_numbers_are_cited_when_the_package_has_them(run, pack):
+    from ferguson_ratemaking.objections.evidence import Source
+
+    one = pack.exhibits[0]
+    made = replace(pack, exhibits=(*(e for e in pack.exhibits if not e.id.startswith(("Exhibit 14", "Exhibit 20"))),
+                                   *(replace(one, id=i) for i in ("Exhibit 14", "Exhibit 14 base rates", "Exhibit 20", "Exhibit 20, BI"))))
+    s = Source.of(run, made)
+    assert EVIDENCE["base rates"](s, "BI").exhibits == ("Exhibit 14", "Exhibit 14 base rates")
+    assert EVIDENCE["impact"](s, "BI").exhibits == ("Exhibit 20", "Exhibit 20, BI")
