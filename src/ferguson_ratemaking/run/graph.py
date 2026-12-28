@@ -156,7 +156,7 @@ def content_hash(x: Any) -> str:
         for c in x.columns:
             s = x[c]
             if s.dtype == object or isinstance(s.dtype, pd.StringDtype):
-                s = s.astype(object).map(lambda v: "\0" if v is None or v is pd.NA or v != v else f"{type(v).__name__}:{v}")
+                s = s.astype(object).map(lambda v: "\0" if v is None or v is pd.NA or v != v else f"{'str' if isinstance(v, str) else type(v).__name__}:{v}")  # numpy text is text
             elif pd.api.types.is_datetime64_any_dtype(s):
                 s = s.astype("datetime64[ns]")
             parts.append(f"{c}:{hashlib.sha256(pd.util.hash_pandas_object(s, index=False).to_numpy().tobytes()).hexdigest()}")
