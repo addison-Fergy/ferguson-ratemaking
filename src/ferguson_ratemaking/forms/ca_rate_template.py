@@ -12,13 +12,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Mapping
 
 import pandas as pd
 
 from ..data.aggregate import year_of
+from ..run import department
+from ..run.department import DAMAGE, LIABILITY
 from ..run.filing import FilingRun
 from ..run.methods import California
 from ..run.steps_experience import LOSS_BASES
@@ -32,7 +34,7 @@ GENERAL, SUMMARY, BONDS, YIELD, EXCLUDED, EXCLUDED2, PARAMETERS = (
 )
 MOST = 10  # coverages
 YEARS = "DEFGHI"  # fifth prior year to most recent
-LIABILITY, DAMAGE = "Private Passenger Auto Liability", "Private Passenger Auto Physical Damage"
+EFFICIENCY, LEVERAGE, RESERVES = "Efficiency Standard", "Leverage Factor", "Reserves Ratio"
 LANDMARKS = {
     (GENERAL, "A8"): "Completed by", (GENERAL, "A13"): "Company Name", (GENERAL, "A23"): "Proposed Effective Date", (GENERAL, "A29"): "Most Recent Year of Experience Data",
     (GENERAL, "D32"): "Proposed % Impact", (GENERAL, "E32"): "Prior Effective Date", (SUMMARY, "E8"): "Change at Minimum", (SUMMARY, "F8"): "Change at Maximum",
@@ -75,8 +77,30 @@ PHYSICAL = re.compile(r"\b(comp|coll|otc|comprehensive|collision|physical|rental
 
 
 def line_of(coverage: str) -> str:
-    """Which of the Department's two private passenger auto lines a coverage belongs to, by its usual name."""
-    return DAMAGE if PHYSICAL.search(coverage) else LIABILITY
+    """Which of the Department's two private passenger auto lines a coverage belongs to, by its usual name; the closest where the name is unclear."""
+    return department.line_of(coverage) or (DAMAGE if PHYSICAL.search(coverage) else LIABILITY)
+
+
+def published(blank: str | Path | Form) -> department.Published:
+    """The Department's figures as a blank template carries them. ``to_dict`` of it is what ``run/data/ca_department.json`` holds."""
+    form = _open(blank)
+    row = lambda sheet, code: next(r for r in range(10, 80) if str(form.value(sheet, f"A{r}")) == code)
+    lines = {}
+    for name, code in ((LIABILITY, "19.2"), (DAMAGE, "21.1")):
+        e, v, r = (row(sheet, code) for sheet in (EFFICIENCY, LEVERAGE, RESERVES))
+        lines[name] = {"captive": form.value(EFFICIENCY, f"B{e}"), "direct": form.value(EFFICIENCY, f"C{e}"), "independent": form.value(EFFICIENCY, f"D{e}"),
+                       "leverage": form.value(LEVERAGE, f"B{v}"), "unearned premium": form.value(RESERVES, f"B{r}"), "losses": form.value(RESERVES, f"C{r}")}
+    day = lambda x: x if isinstance(x, date) else date(1899, 12, 30) + timedelta(days=int(x))
+    dates = {name: f"{form.value(sheet, 'B4'):.0f} data, revised {day(form.value(sheet, 'B6')):%Y-%m-%d}"
+             for name, sheet in (("efficiency standard", EFFICIENCY), ("leverage factor", LEVERAGE), ("reserves ratios", RESERVES))}
+    rows = [10, 11, 12, 14, 15, 16, 18, 19, 20, 22, 23, 24, 25, 26, 27, 29, 30]
+    names = [n for n, _ in department.ASSETS]
+    got = department.Published(lines, {n: form.value(YIELD, f"D{r}") for n, r in zip(names, rows)}, {n: form.value(YIELD, f"F{r}") for n, r in zip(names, rows)}, form.value(YIELD, "F32"),
+                               form.value("7.1Rate Change Calculation", "H36"), form.value(PARAMETERS, "J31"), department._month(form.value(YIELD, "G48")), dates, f"{TITLE}, {EDITION}")
+    empty = [k for part in (got.yields, got.tax, *lines.values()) for k, v in part.items() if not isinstance(v, (int, float))]
+    if empty or not all(isinstance(x, (int, float)) for x in (got.expense_tax, got.underwriting_tax, got.risk_free)):
+        raise FormError(f"the template carries no figure for {', '.join(dict.fromkeys(empty)) or 'the tax or risk free rate'}; use the blank one from the Department")
+    return got
 
 
 def year_quarter(end: date) -> int:
@@ -164,6 +188,8 @@ def fill(blank: str | Path | Form, run: FilingRun, answers: Mapping[str, Any] | 
     last, most = int(year_of(pd.Series([pd.Timestamp(s.valuation)]), run.year_begins)[0]), 0.0
     for n, c in enumerate(s.coverages):
         sheet = f"6.{n + 1}Ratemaking Data"
+        if c in run.undecided:
+            missing.append(Missing(TITLE, f"{names.get(c, c)}: the change to file; the highest permitted change stands in", "us", "the insurer's management", f"filed change/{c}"))
         form.put(GENERAL, f"D{34 + n}", round(float(run[f"filed/{c}"].value), 6), "proposed change")
         form.put(GENERAL, f"E{34 + n}", s.california[c].prior_effective, "prior effective date")  # type: ignore[index]
         if run[f"trend/{c}"].annual <= -1 or run[f"premium trend/{c}"].annual <= -1:
@@ -254,4 +280,4 @@ def compare(filled: Filled, run: FilingRun) -> tuple[Agreement, ...]:
     return tuple(out)
 
 
-__all__ = ["Agreement", "QUESTIONS", "TITLE", "compare", "department_figures", "fill", "line_of", "year_quarter"]
+__all__ = ["Agreement", "QUESTIONS", "TITLE", "compare", "department_figures", "fill", "line_of", "published", "year_quarter"]

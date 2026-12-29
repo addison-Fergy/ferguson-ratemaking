@@ -17,6 +17,11 @@ class Pick:
     label: str
 
 
+# California's formula gives a lowest and a highest change and leaves the rate between them to the company. A draft needs
+# a number to go on with, so it shows the highest until a person decides.
+UNDECIDED = Pick("not decided, shown at the highest permitted")
+
+
 @dataclass(frozen=True)
 class Selected:
     """Factors: one of the alternatives, with some rows set by hand, each with its reason."""

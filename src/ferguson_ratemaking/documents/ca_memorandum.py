@@ -108,6 +108,7 @@ def memorandum(run: FilingRun, pack: Package, answers: Mapping[str, Any] | None 
     d.section("changes", "2. Summary of all changes", "The Department approves only the changes a filing describes. This section lists all of them.")
     factor = [t.name for t in run.changed_tables if t.name not in run.current_plan.base_tables] if run.current_plan is not None else []
     d.section("rate changes", "Rates", _changes(run, say),
+              *[Gap(f"The change to file for {say(c)}, and why; until then the highest permitted change stands in", "us", "the insurer's management", f"filed change/{c}") for c in run.undecided],
               (f"The proposed changes for {_join(outside)} lie outside the permitted range. A variance request has to support them." if outside else "Every proposed change lies within the range the Department's formula permits."),
               "Base rates change to deliver these amounts. Current and proposed base rates are in Exhibit 14." if any(e.id == "Exhibit 14 base rates" for e in pack.exhibits) else None,
               f"Rating factors also change in {len(factor)} tables. They are filed in the class plan that accompanies this application." if factor else "Rating factors do not change." if run.current_plan is not None else None, level=2)
@@ -178,6 +179,7 @@ def memorandum(run: FilingRun, pack: Package, answers: Mapping[str, Any] | None 
     z = exhibit("Memorandum credibility", "Credibility by coverage", [Column("coverage", "Coverage", "text"), Column("years", "Years"), Column("claims", "Incurred claims"), Column("z", "Credibility", "percent", 0), Column("complement", "Complement", "percent", 1)],
                 [{"coverage": say(c), "years": len(run[f"indication/{c}"].exhibit.years), "claims": run[f"indication/{c}"].claims, "z": run[f"indication/{c}"].credibility, "complement": run[f"indication/{c}"].complement} for c in cov])
     d.section("credibility", "8. Credibility", "Full credibility takes {{full credibility claims|number}} incurred claims, the standard in 10 CCR 2644.23. Incurred claims are reported claims less those closed without payment. Partial credibility is the square root of the claims over the standard.",
+              "The number of years follows 10 CCR 2642.6: the latest years until the data is fully credible, at most three, and more only while three years are less than 25% credible." if s.years is None else None,
               "The complement is the net trend since the current rates took effect, as the regulation sets it.", z)
     d.section("range", "9. Permitted range", "The lowest and highest permitted changes follow the Prior Approval Rate Template, which is attached. Its efficiency standard, leverage factor, reserves ratios and rates of return are the Department's published figures.",
               "The factors in the exhibits enter the template unrounded.")

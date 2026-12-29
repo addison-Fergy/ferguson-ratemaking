@@ -58,7 +58,7 @@ def test_a_coverage_that_can_move_the_filing_needs_someone_to_choose(run):
     best = next(o for o in view.options if o.label == view.recommended)
     assert net.centre == best.net and net.low < best.net < net.high and change.centre == run[f"indication/{C}"].permitted.maximum
     asked = {x.item: x for x in run.concerns if x.item.startswith("loss trend/")}
-    assert set(run.needs_choice) == set(asked) and all(x.points >= 0.02 and "eight times in ten" in x.message for x in asked.values())
+    assert set(run.needs_choice) == set(asked) | {f"filed change/{c}" for c in run.settings.coverages} and all(x.points >= 0.02 and "eight times in ten" in x.message for x in asked.values())
     assert {x.item for x in run.small_concerns} & {f"loss trend/{c}" for c in run.settings.coverages}
     # the band belongs to the recommendation, so choosing something else does not move it
     other = next(o for o in view.options if o.label != view.recommended)

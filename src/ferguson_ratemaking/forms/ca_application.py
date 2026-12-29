@@ -206,6 +206,8 @@ def fill(blank: str | Path | Form, run: FilingRun, answers: Mapping[str, Any] | 
     say = lambda c: names.get(c, c)
     missing, notes = write_answers(form, QUESTIONS, answers, TITLE), []
     lack = lambda asks, who, source="", id="": missing.append(Missing(TITLE, asks, who, source, id))
+    for c in run.undecided:
+        lack(f"{names.get(c, c)}: the change to file; the highest permitted change stands in", "us", "the insurer's management", f"filed change/{c}")
     _general(form, run, own)
     _impact(form, run, say)
     _reconcile(form, run, own, say, lack)

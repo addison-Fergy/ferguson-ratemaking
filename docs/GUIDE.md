@@ -46,11 +46,15 @@ package(run)                                  # the draft exhibits
 - **Choices.** Every judgment is a named choice with a value, a source and a reason. Nothing is judged silently: a default is marked as not reviewed.
 - **Growth waits for a person.** A run always gives a draft number. For California personal auto, `run.growth_band` shows where growth and the change it calls for ended up eight times in ten after a recommendation like this one. Where that could move the overall change by 2 points or more, usually four or five coverages, `approve` and the final package wait until someone chooses a trend with a reason. The band is measured from the recommendation and does not move with the choice.
 - **Elsewhere, weak trends wait.** For other methods and lines (`Settings.line`) no past misses were measured. When the claims leave the yearly trend open by more than 3 points either way, or the last three years or the industry's trend sit more than 5 points from the engine's, `approve` and the final package refuse the engine's own trend until someone chooses one with a reason. This applies only where the other readings would move the overall change by 2 points or more; `run.small_concerns` lists the rest.
+- **The filed change waits too, in California.** The state's formula gives a lowest and a highest change, and which one to file is the company's decision. A draft shows the highest and says it is not decided; `run.undecided` lists the coverages. `approve` and the final package wait until someone chooses with a reason: `run.choose("filed change/PD", 0.069, "Dana", "why")`, or `Pick("highest permitted")`. Other methods start from the credibility weighted change.
+- **Years of data.** California's rule (10 CCR 2642.6) sets them for each coverage from its claims: the latest years until the data is fully credible, at most three, and more only while three years are less than 25% credible. Other methods use five. `Settings(years=...)` overrides both, and `run.years_for(coverage)` tells what is in use.
+- **California's published figures come with the engine.** Give what only the company knows and the figures for each coverage are worked out: `Settings(..., method="california", california=Company(prior_effective, answers))` with `run.department.Company`. The answers are the same ones that fill in the Department's rate template. The yields change every month: `published().with_yields("bondYields.xlsx")` takes the Department's newest file, and `run.concerns` says when they are out of date.
 - **Two trends.** Losses and premium both grow, and only the difference moves a rate. The premium trend is fitted from the premium table; send it by quarter. In California the two must use the same number of points, so choosing the loss trend moves the premium trend unless someone sets it.
 - **Years.** A year is named for the calendar year it ends in, and may start in any month. The loss triangles set the month.
 - **Runs never change.** `choose`, `with_settings` and `with_tables` give a new run that shares finished work with the old one.
 - **Errors stop the run.** Data errors must be fixed or accepted with a reason. A repeated claim number can only be fixed; `run.without_repeated_claims` takes out exact copies.
-- **Two sources are compared.** Give a carrier's reports beside its detail, as `loss_report@reserving study` or `premium_report@finance`. A gap over 2% is an error, with its likely cause.
+- **Two sources are compared.** Give a carrier's reports beside its detail, as `loss_report@reserving study` or `premium_report@finance`. A gap over 2% is an error, with its likely cause. Without a loss total from the financial statements the approval list says so, because losses net of reinsurance or partly missing may not show in the claim file itself.
+- **Tidy data can still be wrong.** `data/plausibility.py` asks when no catastrophe is marked, when every coverage's average claim drops by one share at once (reinsurance), when no claim closed without payment, and when two coverages look swapped. These are questions for the carrier and never stop the run.
 - **The manual is proved.** Give `charged_premium`, what each policy in force pays. New base rates wait until the manual gives those premiums, or someone accepts the gap with a reason. Without the table the approval list says the manual was not checked.
 - **Who and why.** `run.decisions()` is the record for a file or an examiner; `run.history(item)` has every step that led there. A choice approved with no reason stops the final package.
 
@@ -59,7 +63,9 @@ package(run)                                  # the draft exhibits
 | To | Go to |
 | --- | --- |
 | add a carrier's file layout | a `ColumnMapping`, which is data, not code |
-| add a data check | `data/checks.py` |
+| add a data check | `data/checks.py`, or `data/plausibility.py` for data that is valid row by row and looks wrong as a whole |
+| add a catastrophe the checks should know | `EVENTS` in `run/industry.py` |
+| take the Department's new factors | `forms.ca_rate_template.published(blank).to_dict()`, saved as `run/data/ca_department.json` |
 | change how a step is calculated | `run/steps_experience.py` or `run/steps_indication.py` |
 | add a step or change what it reads | `run/steps.py` |
 | add a setting or a judgment | `run/settings.py` |

@@ -148,7 +148,8 @@ def blockers(run: FilingRun, pack: Package | None = None) -> tuple[str, ...]:
     """Everything in the way of a final package, most basic first. Empty means it can be made."""
     words = {"open": "is not approved", "changed": "changed after {by} approved it", "evidence changed": "rests on evidence that changed after {by} approved it"}
     choose = set(run.needs_choice)
-    out = [f"{r.item} rests on too little data for the engine to choose; someone has to, with a reason" if r.item in choose
+    out = [f"{r.item} is the company's decision; someone has to choose it, with a reason" if r.item in choose and r.item.startswith("filed change/")
+           else f"{r.item} rests on too little data for the engine to choose; someone has to, with a reason" if r.item in choose
            else f"{r.item} {words[r.status].format(by=r.by)}" for r in run.review() if not r.approved or r.item in choose]
     # factors have a check of their own below, on the rows that stray from the indication
     out += [f"{d.item} was set to {d.value} by {d.chosen_by} and approved with no reason recorded" for d in run.decisions()

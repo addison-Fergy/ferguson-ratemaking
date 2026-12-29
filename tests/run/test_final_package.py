@@ -100,6 +100,11 @@ def test_a_selection_that_strays_needs_a_reason_and_a_filed_change_must_be_permi
     assert {"model", "factor change"} & final.situations(ok, done.package) == {"model"}  # current factors kept, so no class plan
     q = California(date(2025, 1, 1), 0.36, 0.036, 0.193, 0.21, 1.07, 0.33, 1.15, 0.86, 0.082, -0.06)
     ca = run.with_settings(method="california", california={c: q for c in COVERAGES}).choose("filed change/PD", 3.0, "actuary")
+    # the state gives a range, and nobody has said why this is the change to file
+    assert "filed change/PD" in ca.needs_choice and any(b.startswith("filed change/PD is the company's decision") for b in blockers(ca))
+    with pytest.raises(ValueError, match="which to file is the company's decision"):
+        ca.approve("filed change/PD", "Dana")
+    ca = ca.choose("filed change/PD", 3.0, "actuary", "a test of the range")
     ca = ca.approve([r.item for r in ca.review()], "Dana")
     assert "the filed change for PD is outside the range California permits" in blockers(ca)
 

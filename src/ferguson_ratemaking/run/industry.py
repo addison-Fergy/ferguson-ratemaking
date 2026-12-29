@@ -46,10 +46,28 @@ def industry_losses(coverages: Mapping[str, str], *, valuation: Any = None) -> p
     return f
 
 
+# California fires with auto claims: first day, last day, name. The code for them is often missing from a claim file.
+EVENTS = (("2017-10-08", "2017-10-12", "October 2017 North Bay fires"), ("2017-12-04", "2017-12-10", "December 2017 Thomas Fire"),
+          ("2018-11-08", "2018-11-12", "November 2018 Camp and Woolsey fires"), ("2020-08-16", "2020-08-22", "August 2020 lightning fires"),
+          ("2025-01-07", "2025-01-12", "January 2025 Los Angeles fires"))
+
+
+@lru_cache(maxsize=1)
+def benchmark() -> dict[str, tuple[tuple[str, float], ...]]:
+    """The industry's average paid claim by coverage and quarter, for the data checks that ask whether a claim file looks like auto claims."""
+    f = _bundled()
+    return {c: tuple((str(q.date()), round(l / n, 2)) for q, l, n in zip(g.period_start, g.loss, g.claims)) for c, g in f.groupby("coverage")}
+
+
+def plausibility_checks(line: str) -> dict[str, Any]:
+    """What ``standard_checks`` can compare a file with, for a line there is industry data for."""
+    return {"benchmark": benchmark(), "events": EVENTS} if line == "personal auto" else {}
+
+
 def quarters_behind(last_quarter_end: Any, valuation: Any) -> int:
     """Whole quarters between the last industry quarter and the valuation date."""
     a, b = pd.Timestamp(last_quarter_end), pd.Timestamp(valuation)
     return max(((b.year - a.year) * 12 + b.month - a.month) // 3, 0)
 
 
-__all__ = ["SERIES", "SOURCE", "STALE", "industry_losses", "quarters_behind"]
+__all__ = ["EVENTS", "SERIES", "SOURCE", "STALE", "benchmark", "industry_losses", "plausibility_checks", "quarters_behind"]

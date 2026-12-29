@@ -7,7 +7,8 @@ import pytest
 from ferguson_ratemaking.exhibits.filing import package
 from ferguson_ratemaking.objections import draft_reply, filings_read, likely_objections, objections_exhibit, read_letter, read_workbook, state_checks, topic, topics
 from ferguson_ratemaking.objections.bank import parse
-from ferguson_ratemaking.objections.evidence import EVIDENCE, years_needed
+from ferguson_ratemaking.california import years_needed
+from ferguson_ratemaking.objections.evidence import EVIDENCE
 from ferguson_ratemaking.objections.letters import coverages_in, match
 from ferguson_ratemaking.objections.state_checks import diagonal_changes
 from ferguson_ratemaking.run.choices import Choice, Pick

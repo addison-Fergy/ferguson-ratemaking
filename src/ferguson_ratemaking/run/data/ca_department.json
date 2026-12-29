@@ -1,0 +1,68 @@
+{
+ "lines": {
+  "Private Passenger Auto Liability": {
+   "captive": 0.30305731364540034,
+   "direct": 0.18752899704467998,
+   "independent": 0.34686819675212566,
+   "leverage": 0.9103,
+   "unearned premium": 0.31,
+   "losses": 1.16
+  },
+  "Private Passenger Auto Physical Damage": {
+   "captive": 0.3153548585131983,
+   "direct": 0.19728663107746533,
+   "independent": 0.34237371896424434,
+   "leverage": 1.5011,
+   "unearned premium": 0.32,
+   "losses": 0.11
+  }
+ },
+ "yields": {
+  "government bonds, short": 0.0379,
+  "government bonds, intermediate": 0.04516666666666667,
+  "government bonds, long": 0.050333333333333334,
+  "other taxable bonds, short": 0.0377,
+  "other taxable bonds, intermediate": 0.05101150793650794,
+  "other taxable bonds, long": 0.05683964285714285,
+  "tax-exempt bonds, short": 0.029783,
+  "tax-exempt bonds, intermediate": 0.03353638888888889,
+  "tax-exempt bonds, long": 0.04145623015873016,
+  "common stock, dividends": 0.01868,
+  "common stock, capital gains": 0.10457555555555556,
+  "preferred stock": 0.0679236507936508,
+  "mortgage loans": 0.05683964285714285,
+  "real estate": 0.06325555555555555,
+  "cash": 0.0379,
+  "other assets, dividends": 0.01868,
+  "other assets, capital gains": 0.10457555555555556
+ },
+ "tax": {
+  "government bonds, short": 0.21,
+  "government bonds, intermediate": 0.21,
+  "government bonds, long": 0.21,
+  "other taxable bonds, short": 0.21,
+  "other taxable bonds, intermediate": 0.21,
+  "other taxable bonds, long": 0.21,
+  "tax-exempt bonds, short": 0.0525,
+  "tax-exempt bonds, intermediate": 0.0525,
+  "tax-exempt bonds, long": 0.0525,
+  "common stock, dividends": 0.13125,
+  "common stock, capital gains": 0.21,
+  "preferred stock": 0.13125,
+  "mortgage loans": 0.21,
+  "real estate": 0.21,
+  "cash": 0.21,
+  "other assets, dividends": 0.13125,
+  "other assets, capital gains": 0.21
+ },
+ "expense_tax": 0.21,
+ "underwriting_tax": 0.21,
+ "risk_free": 0.043255555555555554,
+ "yield_month": "2026-07",
+ "dates": {
+  "efficiency standard": "2024 data, revised 2026-04-17",
+  "leverage factor": "2024 data, revised 2025-11-19",
+  "reserves ratios": "2024 data, revised 2025-11-20"
+ },
+ "source": "Prior Approval Rate Template, 09/15/2026"
+}

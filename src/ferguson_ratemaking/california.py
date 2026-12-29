@@ -13,6 +13,7 @@ are updated periodically.
 """
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
 from dataclasses import dataclass
 from typing import Sequence
@@ -230,3 +231,15 @@ def good_driver_relativities(share_qualifying: float, discount: float = 0.20) ->
     """
     base = 1.0 / (1.0 - discount * share_qualifying)
     return base, (1.0 - discount) * base
+
+
+def years_needed(claims: Sequence[float], full: float) -> int:
+    """Years of data for the rate, from each year's claims, oldest first (10 CCR 2642.6, as the Department's letters apply it).
+
+    The latest years up to the first that make the data fully credible, and at most three; more, up to six, only while
+    three are less than 25% credible. It gives the number filed for all 31 coverages of the four rate filings tested.
+    A run under California's formula starts from it.
+    """
+    z = [min(1.0, math.sqrt(sum(claims[-k:]) / full)) for k in range(1, min(len(claims), 6) + 1)]
+    whole = next((k for k, x in enumerate(z[:3], 1) if x >= 1.0), None)
+    return whole or next((k for k, x in enumerate(z, 1) if k >= 3 and x >= 0.25), len(z))

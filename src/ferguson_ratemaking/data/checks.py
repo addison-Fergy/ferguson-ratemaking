@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from .aggregate import year_of
+from .plausibility import PLAUSIBILITY
 from .schema import TABLES, DataException, Loaded
 
 
@@ -48,6 +49,9 @@ KINDS: dict[str, Callable[..., Iterable[tuple]]] = {}
 def _kind(f: Callable) -> Callable:
     KINDS[f.__name__] = f
     return f
+
+
+KINDS.update(PLAUSIBILITY)
 
 
 def _keys(df: pd.DataFrame, table: str, mask: pd.Series | np.ndarray) -> tuple[str, ...]:
@@ -698,7 +702,7 @@ def run_checks(tables: Mapping[str, pd.DataFrame | Loaded], checks: Sequence[Che
 # columns a kind reads that its settings do not name
 READS = {"expense_level": ("calendar_year", "amount"), "paid_as_total": ("claim_id", "paid_loss"), "far_above": ("claim_id", "paid_loss"),
          "no_reserves": ("case_loss",), "paid_falls": ("origin_start", "evaluation_date", "paid_loss"),
-         "case_holds_paid": ("origin_start", "evaluation_date", "paid_loss", "case_loss"), "rates_match_renewals": ("effective_date", "change")}
+         "case_holds_paid": ("origin_start", "evaluation_date", "paid_loss", "case_loss"), "rates_match_renewals": ("effective_date", "change"), "catastrophes_marked": ("coverage",)}
 
 
 def _needs(c: Check) -> list[str]:
@@ -706,15 +710,19 @@ def _needs(c: Check) -> list[str]:
     one = [s[k] for k in ("column", "first", "then", "when", "a", "b", "date", "top", "bottom", "period", "ignoring") if isinstance(s.get(k), str)]
     if c.kind == "date_within":
         one = [s["column"]]
-    if c.kind == "loss_level":
+    if c.kind in ("loss_level", "names_fit", "unpaid_claims_here"):
         return ["loss_date", "claim_id"] if c.table == "claims" else ["origin_start", "evaluation_date", "paid_loss", "case_loss"]
+    if c.kind == "shared_step":
+        return ["loss_date", "claim_id"] if c.table == "claims" else ["period_start", "claims", "loss"]
     return [*one, *READS.get(c.kind, ())]
 
 
-def standard_checks(as_of: Any = None, year_begins: int = 1) -> tuple[Check, ...]:
+def standard_checks(as_of: Any = None, year_begins: int = 1, *, benchmark: Mapping[str, Any] | None = None, events: Sequence[Sequence[str]] = ()) -> tuple[Check, ...]:
     """The checks every filing starts with. Add to them; drop one only with a reason.
 
-    ``year_begins`` is the month accident years start in, for the checks that add up by year."""
+    ``year_begins`` is the month accident years start in, for the checks that add up by year.
+    ``benchmark`` (the industry's average claim by coverage and quarter) and ``events`` (known
+    catastrophes) are for the line and state; see ``plausibility``."""
     year = {} if year_begins == 1 else {"year_begins": year_begins}
     P, C, T = "policy_transactions", "claims", "claim_transactions"
     out = [
@@ -738,6 +746,11 @@ def standard_checks(as_of: Any = None, year_begins: int = 1) -> tuple[Check, ...
         Check("claim has a policy", "exists_in", C, settings={"column": "policy_id", "other": P}),
         Check("loss during cover", "loss_in_policy", C, "warning"),
         Check("uncoded catastrophe", "event_cluster", C, "warning"),
+        Check("catastrophes are marked", "catastrophes_marked", C, "warning", {"events": [list(e) for e in events]}),
+        Check("catastrophes are marked", "catastrophes_marked", "loss_summary", "note"),
+        *(Check("losses are before reinsurance", "shared_step", t, "warning", {"benchmark": dict(benchmark or {})}) for t in (C, "quarterly_losses")),
+        *(Check("claims closed without payment are here", "unpaid_claims_here", t, "warning", {**year, **({} if as_of is None else {"as_of": str(pd.Timestamp(as_of).date())})}) for t in (C, "loss_summary")),
+        *(Check("coverages under their own names", "names_fit", t, "warning", {"benchmark": dict(benchmark), **year}) for t in (C, "loss_summary") if benchmark),
         Check("missing months of claims", "gap_in_time", C, "warning", {"date": "loss_date"}),
         Check("transaction has a claim", "exists_in", T, settings={"column": "claim_id", "other": C}),
         Check("claim has transactions", "exists_in", C, "warning", {"column": "claim_id", "other": T}),

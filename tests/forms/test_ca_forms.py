@@ -135,5 +135,6 @@ def test_the_rate_template_reaches_the_engines_permitted_range(run):
         mine = FilingRun(replace(run.settings, california=state), run.tables, [c for c in run.choices.values() if c.source == "carrier"])
         f = ca_rate_template.fill(RATE, mine, answers)
         got = ca_rate_template.compare(f, mine)
-    assert f.altered() == () and f.missing == ()
+    # what is left is the company's decision on each change; the highest permitted one stands in
+    assert f.altered() == () and [m.id for m in f.missing] == [f"filed change/{c}" for c in cov]
     assert len(got) >= 16 and [a for a in got if not a.agrees] == []

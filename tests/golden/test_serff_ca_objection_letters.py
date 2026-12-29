@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from ferguson_ratemaking.objections import StandardExhibits, likely_objections, state_checks
-from ferguson_ratemaking.objections.evidence import years_needed
+from ferguson_ratemaking.california import years_needed
 from ferguson_ratemaking.objections.workbook import CoverageExhibits
 from ferguson_ratemaking.run.filing import FilingRun
 

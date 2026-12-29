@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Mapping
 
 import pandas as pd
 
+from ..california import years_needed
 from ..exhibits.filing import Package
 from ..exhibits.final import contents
 from ..run.filing import FilingRun
@@ -145,25 +146,14 @@ def claim_history(s: Source, c: str) -> Evidence:
 def experience_credibility(s: Source, c: str) -> Evidence:
     i, standard = s.run[f"indication/{c}"], float(s.run.choices["full credibility claims"].value)
     zero = " without claims closed for nothing," if s.run.settings.method == "california" else ""
-    return Evidence((f"{c}: {i.claims:,.0f} claims in {s.run.settings.years_for(c)} years,{zero} against {standard:,.0f} give {i.credibility:.1%} (square root rule).",), (f"Change, {c}",))
-
-
-def years_needed(claims: Sequence[float], full: float) -> int:
-    """Years of data for the rate, from each year's claims, oldest first (10 CCR 2642.6, as the Department's letters apply it).
-
-    The latest years up to the first that make the data fully credible, and at most three; more, up to six, only while
-    three are less than 25% credible. It gives the number filed for all 31 coverages of the four rate filings tested.
-    """
-    z = [min(1.0, math.sqrt(sum(claims[-k:]) / full)) for k in range(1, min(len(claims), 6) + 1)]
-    whole = next((k for k, x in enumerate(z[:3], 1) if x >= 1.0), None)
-    return whole or next((k for k, x in enumerate(z, 1) if k >= 3 and x >= 0.25), len(z))
+    return Evidence((f"{c}: {i.claims:,.0f} claims in {s.run.years_for(c)} years,{zero} against {standard:,.0f} give {i.credibility:.1%} (square root rule).",), (f"Change, {c}",))
 
 
 def years(s: Source, c: str) -> Evidence:
     full = float(s.run.choices["full credibility claims"].value)
     claims = [u.claims for u in s.run[f"ultimates/{c}"]]
     z = [min(1.0, math.sqrt(sum(claims[-k:]) / full)) for k in range(1, min(len(claims), 6) + 1)]
-    used, need = s.run.settings.years_for(c), years_needed(claims, full)
+    used, need = s.run.years_for(c), years_needed(claims, full)
     lines = [f"{c}: this filing uses {used} years. Credibility by number of years: " + ", ".join(f"{k} {x:.0%}" for k, x in enumerate(z, 1)) + "."]
     return Evidence(tuple(lines), (f"Change, {c}",), missing=() if used == need else (f"why {{c}} uses {used} years, where the rule on credibility gives {need}",))
 
@@ -236,6 +226,8 @@ def permitted(s: Source, c: str) -> Evidence:
     if i.permitted is None:
         return Evidence((f"{c}: filed {_percent(filed)}, indicated {_percent(i.credibility_weighted_change)}.",), ("Summary", f"Change, {c}"))
     lo, hi = i.permitted.minimum, i.permitted.maximum
+    if c in s.run.undecided:
+        return Evidence((f"{c}: the permitted range is {_percent(i.permitted.minimum)} to {_percent(i.permitted.maximum)}.",), ("Summary", f"Change, {c}"), missing=("which change to file for {c}, and why",))
     where = "inside" if i.permitted.allows(filed) else "OUTSIDE"
     return Evidence((f"{c}: filed {_percent(filed)}, {where.lower()} the permitted range of {_percent(lo)} to {_percent(hi)}.",), ("Summary", f"Change, {c}"),
                     () if where == "inside" else ("a variance, or a change inside the range, for {c}",))
@@ -344,5 +336,5 @@ def judgments(topic_id: str, run: FilingRun, coverage: str) -> tuple[str, ...]:
     return tuple(n for k in topic(topic_id).choices for n in ((k,) if k in run.choices else (f"{k}/{coverage}",)) if n in run.choices)
 
 
-__all__ = ["EVIDENCE", "WHOLE", "Evidence", "Source", "by_year", "general", "judgments", "reason", "ultimates", "years_needed"]
+__all__ = ["EVIDENCE", "WHOLE", "Evidence", "Source", "by_year", "general", "judgments", "reason", "ultimates"]
 
