@@ -20,7 +20,7 @@ from ..classplan import ClassPlan
 from ..forms.questions import Missing
 from ..plan.balance import Rebalance, rebalance
 from ..plan.book import Book
-from ..plan.expressions import Attr, Const, Expr, Look, children
+from ..plan.expressions import Agg, Attr, Const, Expr, Look, children
 from ..plan.model import Calculation, Plan, Rounding, Step
 from ..plan.rater import MissingField, Rated, RatingError, rate
 from ..plan.tables import Table
@@ -358,6 +358,11 @@ def _order(plan: Plan, name: str, say: Mapping[str, str]) -> tuple[Exhibit, list
             elif late:
                 after.append(f"{calc.name}: '{st.label}' comes after the good driver discount" + (f" for {', '.join(say.get(c, c) for c in late)}" if late != [""] else ""))
             label = next((st.label.removeprefix(f"{c} ") for c in plan.coverages if st.label.startswith(f"{c} ")), st.label)  # "BI symbol" and "PD symbol" are one line of a manual
+            if isinstance(st.value, Agg) and st.value.op == "sum":
+                over, inner = [st.value.over], st.value.value
+                while isinstance(inner, Agg) and inner.op == "sum":
+                    over, inner = [*over, inner.over], inner.value
+                label = f"the sum over every {' and '.join(over)}"
             line = {"step": label, "op": "round" if still else OPERATIONS[st.op], "round": _rounding(st.round), "covers": mine}
             # coverages share a line where the same step comes after everything both have done so far
             done = max((i for i, r in enumerate(lines) if set(r["covers"]) & set(mine)), default=-1)
