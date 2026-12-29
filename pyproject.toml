@@ -16,7 +16,7 @@ data = ["numpy", "pandas", "scipy", "openpyxl"]
 # fitting and importing rating models (ferguson_ratemaking.modeling)
 glm = ["numpy", "scipy", "pandas", "glum", "openpyxl"]
 # independent cross-checks: statsmodels / glum GLMs, spreadsheet recomputation
-crosscheck = ["numpy", "statsmodels", "glum", "openpyxl", "pyreadr"]
+crosscheck = ["numpy", "statsmodels", "glum", "openpyxl", "pyreadr", "xlrd"]
 # synthetic carrier generator (ferguson_ratemaking.synth)
 synth = ["numpy", "pandas", "scipy", "openpyxl", "reportlab"]
 
