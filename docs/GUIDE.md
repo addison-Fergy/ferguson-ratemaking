@@ -65,7 +65,7 @@ package(run)                                  # the draft exhibits
 | add a carrier's file layout | a `ColumnMapping`, which is data, not code |
 | add a data check | `data/checks.py`, or `data/plausibility.py` for data that is valid row by row and looks wrong as a whole |
 | add a catastrophe the checks should know | `EVENTS` in `run/industry.py` |
-| take the Department's new factors | `forms.ca_rate_template.published(blank).to_dict()`, saved as `run/data/ca_department.json` |
+| take the Department's new factors | `forms.ca_rate_template.published(blank).with_yields("bondYields.xlsx").to_dict()`, saved as `run/data/ca_department.json` |
 | change how a step is calculated | `run/steps_experience.py` or `run/steps_indication.py` |
 | add a step or change what it reads | `run/steps.py` |
 | add a setting or a judgment | `run/settings.py` |

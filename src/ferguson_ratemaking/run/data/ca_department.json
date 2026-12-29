@@ -18,23 +18,23 @@
   }
  },
  "yields": {
-  "government bonds, short": 0.0379,
-  "government bonds, intermediate": 0.04516666666666667,
-  "government bonds, long": 0.050333333333333334,
-  "other taxable bonds, short": 0.0377,
-  "other taxable bonds, intermediate": 0.05101150793650794,
-  "other taxable bonds, long": 0.05683964285714285,
-  "tax-exempt bonds, short": 0.029783,
-  "tax-exempt bonds, intermediate": 0.03353638888888889,
-  "tax-exempt bonds, long": 0.04145623015873016,
+  "government bonds, short": 0.04203333333333333,
+  "government bonds, intermediate": 0.050300000000000004,
+  "government bonds, long": 0.054266666666666664,
+  "other taxable bonds, short": 0.04083333333333333,
+  "other taxable bonds, intermediate": 0.057243664084453555,
+  "other taxable bonds, long": 0.062355002405002406,
+  "tax-exempt bonds, intermediate": 0.04075908711171869,
+  "tax-exempt bonds, long": 0.048495370370370376,
   "common stock, dividends": 0.01868,
-  "common stock, capital gains": 0.10457555555555556,
-  "preferred stock": 0.0679236507936508,
-  "mortgage loans": 0.05683964285714285,
-  "real estate": 0.06325555555555555,
-  "cash": 0.0379,
+  "common stock, capital gains": 0.1090088888888889,
+  "preferred stock": 0.0706279116351485,
+  "mortgage loans": 0.062355002405002406,
+  "real estate": 0.0676888888888889,
+  "cash": 0.04203333333333333,
   "other assets, dividends": 0.01868,
-  "other assets, capital gains": 0.10457555555555556
+  "other assets, capital gains": 0.1090088888888889,
+  "tax-exempt bonds, short": 0.03225833333333333
  },
  "tax": {
   "government bonds, short": 0.21,
@@ -57,12 +57,12 @@
  },
  "expense_tax": 0.21,
  "underwriting_tax": 0.21,
- "risk_free": 0.043255555555555554,
- "yield_month": "2026-07",
+ "risk_free": 0.04768888888888889,
+ "yield_month": "2026-11",
  "dates": {
   "efficiency standard": "2024 data, revised 2026-04-17",
   "leverage factor": "2024 data, revised 2025-11-19",
   "reserves ratios": "2024 data, revised 2025-11-20"
  },
- "source": "Prior Approval Rate Template, 09/15/2026"
+ "source": "Prior Approval Rate Template, 09/15/2026, with the yields of the Department's bondYields.xlsx"
 }

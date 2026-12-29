@@ -97,6 +97,10 @@ class Published:
         free = float(numbers.pop("risk free"))  # type: ignore[arg-type]
         return replace(self, yields=_tax_exempt({k: float(v) for k, v in numbers.items()}, self.tax), risk_free=free, yield_month=month)  # type: ignore[arg-type]
 
+    def form_answers(self) -> dict[str, Any]:
+        """These yields as answers for the Department's rate template, whose own may be older."""
+        return {"yields": [self.yields[name] for name, _ in ASSETS], "risk free rate": self.risk_free, "yield month": f"{date.fromisoformat(self.yield_month + '-01'):%B %Y}"}
+
     def to_dict(self) -> dict[str, Any]:
         return {k: dict(v) if isinstance(v, Mapping) else v for k, v in vars(self).items()}
 

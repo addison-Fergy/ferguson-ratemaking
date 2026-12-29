@@ -178,6 +178,9 @@ def fill(blank: str | Path | Form, run: FilingRun, answers: Mapping[str, Any] | 
     Department should see: ``{"BI": "Bodily Injury"}``.
     """
     names, answers, s = dict(names or {}), dict(answers or {}), run.settings
+    ours = department.published()
+    if {q.yield_month for q in (s.california or {}).values()} == {ours.yield_month}:  # the workbook has to use the yields the run did
+        answers = ours.form_answers() | answers
     check_answers(answers, QUESTIONS)
     first, form = _open(blank), _open(blank if not isinstance(blank, Form) else Form.read(blank.path))
     _general(form, s.coverages, names)
