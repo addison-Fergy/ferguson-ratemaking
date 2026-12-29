@@ -12,13 +12,14 @@ from typing import Any
 
 import numpy as np
 
+from ..california import years_needed
 from ..exhibits.filing import Package
 from ..exhibits.final import contents
 from ..exhibits.sheet import Column, Exhibit, exhibit
 from ..run.filing import FilingRun
 from ..run.growth import points_in
 from .bank import Topic, filings_read, topic, topics
-from .evidence import Source, by_year, general, judgments, reason, years_needed
+from .evidence import Source, by_year, general, judgments, reason
 from .state_checks import Finding
 from .workbook import StandardExhibits
 
@@ -79,7 +80,7 @@ def from_the_run(s: Source) -> tuple[Finding, ...]:
         if points_in(t.label) is None:
             add("trend selection", c, f"the loss trend of {t.annual:+.1%} was entered by hand" if t.label == "entered" else f"the loss trend is {t.label}")
         if run.settings.method == "california":
-            used, need = run.settings.years_for(c), years_needed([u.claims for u in run[f"ultimates/{c}"]], float(run.choices["full credibility claims"].value))
+            used, need = run.years_for(c), years_needed([u.claims for u in run[f"ultimates/{c}"]], float(run.choices["full credibility claims"].value))
             if used != need:
                 add("years of data", c, f"the rate uses {used} years of data, and the rule on credibility gives {need}")
         load = float(run[f"indication/{c}"].cat_ratio)

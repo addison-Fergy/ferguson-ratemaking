@@ -29,6 +29,7 @@ from ..trend import exponential_fit, trend_factor
 from ..trend_tests import TrendRegression, credibility_weighted_trend, t_critical, trend_regression
 from . import growth
 from .choices import Decided, Pick, decide
+from .industry import plausibility_checks
 from .results import Development, GrowthView, PremiumSeries, PremiumTrend, TrendChoice, TrendSeries, UltimateYear
 from .settings import RUN_TABLES, Sources
 
@@ -50,7 +51,8 @@ def _reports(data: Sequence[str], reports: Sequence[str]):
 
 def _checks(g: Mapping[str, Any]) -> Report:
     tables = {k: g[k] for k in RUN_TABLES if k in g}
-    base = run_checks(tables, (*standard_checks(g["settings.valuation"], g["settings.year_begins"]), *g["extra checks"]))
+    checks = standard_checks(g["settings.valuation"], g["settings.year_begins"], **plausibility_checks(g["settings.line"]))
+    base = run_checks(tables, (*checks, *g["extra checks"]))
     compared = g["report comparison"] if "report comparison" in g else ()
     return replace(base, exceptions=tuple(g["loading exceptions"]) + base.exceptions + tuple(compared))
 

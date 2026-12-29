@@ -40,6 +40,7 @@ INPUTS: dict[str, str] = {
     "rating plan": "the current rating manual, entered as a rating plan",
     "book": "a listing of policies in force with their rating variables",
     "charged_premium": "the premium each policy in force is charged, by coverage, to prove the rating manual",
+    "loss_report": "paid and reserved losses by year from the financial statements or a reserving study, before reinsurance, to compare the claims with",
     "new factors": "proposed factor tables",
     "model table": "a GLM coefficient table",
     "model predictions": "the model's own predictions for a sample of policies",
@@ -96,13 +97,14 @@ ABILITIES: tuple[Ability, ...] = (
     Ability("factors from a carrier's GLM", (
         Route(("model table", "model predictions"), "read in and proved against the carrier's predictions"), Route(("model table",), "read in, without proof")), essential=False),
     Ability("rate manual proved", (Route(("rating plan", "book", "charged_premium"), "every policy in force priced on the manual and compared with what it is charged"),), essential=False),
+    Ability("losses proved against the financial statements", (Route(("loss_report",), "each year's losses compared; a report at one steady share of them points to reinsurance"),), after=("ultimate losses",), essential=False),
     Ability("factors from one-way analysis", (Route(("rating plan", "modeling data"), "losses against exposure or premium, by level of each rating variable"),), essential=False),
     Ability("factors from a new GLM", (Route(("modeling data",), "fitted here"),), essential=False),
 )
 
 # the state's formula brings its own expense provision, so no expense table is needed, and it counts fees as premium
 CALIFORNIA: tuple[Ability, ...] = (
-    *(Ability(a.name, (Route((), "the state's efficiency standard, given in the settings"),)) if a.name == "expense provisions" else a for a in ABILITIES),
+    *(Ability(a.name, (Route((), "the state's efficiency standard, from the Department's published figures or given in the settings"),)) if a.name == "expense provisions" else a for a in ABILITIES),
     Ability("fees counted as premium", (Route(("fees",), "added to the premium of the years used, not trended or restated"),), essential=False),
 )
 
@@ -170,7 +172,7 @@ def inventory(tables: Mapping[str, pd.DataFrame | Loaded], *, valuation: Any = N
         f = t.frame if isinstance(t, Loaded) else t
         if len(f) == 0 and name != "rate_changes":
             continue
-        have.add(name)
+        have |= {name, name.partition("@")[0]}  # "loss_report@reserving study" is a loss report
         have |= {k for k in INPUTS if k.startswith(name + ".") and k.split(".", 1)[1] in f and f[k.split(".", 1)[1]].notna().any()}
         if name == "loss_summary":
             last = f.evaluation_date.max() if valuation is None else pd.Timestamp(valuation)

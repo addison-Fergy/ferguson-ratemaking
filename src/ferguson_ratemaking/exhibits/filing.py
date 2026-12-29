@@ -69,7 +69,8 @@ def summary_exhibit(run: FilingRun) -> Exhibit:
     return exhibit("Summary", "Summary of indicated and filed changes", cols,
                    [{"coverage": c} | {k: f[f"{n}/{c}"] for k, n in names.items()} for c in run.settings.coverages],
                    total={"indicated": f["overall indicated change"], "weighted": f["overall credibility weighted change"], "filed": f["overall filed change"]},
-                   footnotes=["overall changes are weighted by the latest year's premium at current rates" + (", trended and with fees, as the Department's application does" if run.settings.method == "california" else "")], facts={k: f"{n}/{{}}" for k, n in names.items()},
+                   footnotes=["overall changes are weighted by the latest year's premium at current rates" + (", trended and with fees, as the Department's application does" if run.settings.method == "california" else ""),
+                              *([f"NOT DECIDED: the filed change for {', '.join(run.undecided)}. The highest permitted change stands in until someone chooses"] if run.undecided else [])], facts={k: f"{n}/{{}}" for k, n in names.items()},
                    total_facts={"premium": "premium at current rates", "indicated": "overall indicated change", "weighted": "overall credibility weighted change",
                                 "filed": "overall filed change"})
 
@@ -154,6 +155,8 @@ def change_exhibit(run: FilingRun, c: str) -> Exhibit:
     notes = [f"full credibility at {float(run.choices['full credibility claims'].value):,.0f} claims; {i.claims:,.0f} claims in the experience"]
     if i.permitted is not None:
         notes.append("10 CCR 2644.2 and 2644.3; losses exclude unallocated expense, which the efficiency standard covers")
+        if c in run.undecided:
+            notes.append("NOT DECIDED: the highest permitted change stands in for the filed change until someone chooses")
         if c in run.not_permitted:
             notes.append("THE FILED CHANGE IS OUTSIDE THE PERMITTED RANGE")
     out = exhibit(f"Change, {c}", f"Indicated and filed change, {c}", [Column("n", "", "text"), Column("line", "Line", "text"), *(Column(names[k][0], names[k][1], *k) for k in kinds), Column("how", "Formula", "text")],

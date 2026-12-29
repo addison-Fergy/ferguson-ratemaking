@@ -1,0 +1,68 @@
+{
+ "lines": {
+  "Private Passenger Auto Liability": {
+   "captive": 0.30305731364540034,
+   "direct": 0.18752899704467998,
+   "independent": 0.34686819675212566,
+   "leverage": 0.9103,
+   "unearned premium": 0.31,
+   "losses": 1.16
+  },
+  "Private Passenger Auto Physical Damage": {
+   "captive": 0.3153548585131983,
+   "direct": 0.19728663107746533,
+   "independent": 0.34237371896424434,
+   "leverage": 1.5011,
+   "unearned premium": 0.32,
+   "losses": 0.11
+  }
+ },
+ "yields": {
+  "government bonds, short": 0.04203333333333333,
+  "government bonds, intermediate": 0.050300000000000004,
+  "government bonds, long": 0.054266666666666664,
+  "other taxable bonds, short": 0.04083333333333333,
+  "other taxable bonds, intermediate": 0.057243664084453555,
+  "other taxable bonds, long": 0.062355002405002406,
+  "tax-exempt bonds, intermediate": 0.04075908711171869,
+  "tax-exempt bonds, long": 0.048495370370370376,
+  "common stock, dividends": 0.01868,
+  "common stock, capital gains": 0.1090088888888889,
+  "preferred stock": 0.0706279116351485,
+  "mortgage loans": 0.062355002405002406,
+  "real estate": 0.0676888888888889,
+  "cash": 0.04203333333333333,
+  "other assets, dividends": 0.01868,
+  "other assets, capital gains": 0.1090088888888889,
+  "tax-exempt bonds, short": 0.03225833333333333
+ },
+ "tax": {
+  "government bonds, short": 0.21,
+  "government bonds, intermediate": 0.21,
+  "government bonds, long": 0.21,
+  "other taxable bonds, short": 0.21,
+  "other taxable bonds, intermediate": 0.21,
+  "other taxable bonds, long": 0.21,
+  "tax-exempt bonds, short": 0.0525,
+  "tax-exempt bonds, intermediate": 0.0525,
+  "tax-exempt bonds, long": 0.0525,
+  "common stock, dividends": 0.13125,
+  "common stock, capital gains": 0.21,
+  "preferred stock": 0.13125,
+  "mortgage loans": 0.21,
+  "real estate": 0.21,
+  "cash": 0.21,
+  "other assets, dividends": 0.13125,
+  "other assets, capital gains": 0.21
+ },
+ "expense_tax": 0.21,
+ "underwriting_tax": 0.21,
+ "risk_free": 0.04768888888888889,
+ "yield_month": "2026-11",
+ "dates": {
+  "efficiency standard": "2024 data, revised 2026-04-17",
+  "leverage factor": "2024 data, revised 2025-11-19",
+  "reserves ratios": "2024 data, revised 2025-11-20"
+ },
+ "source": "Prior Approval Rate Template, 09/15/2026, with the yields of the Department's bondYields.xlsx"
+}

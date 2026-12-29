@@ -7,7 +7,8 @@ from datetime import date
 from typing import Any, Mapping
 
 from ..credibility import classical_full_credibility_claims
-from .choices import Choice, Pick
+from .choices import UNDECIDED, Choice, Pick
+from .department import Company
 from .growth import FITTED, RECOMMENDED, SAME_POINTS
 from .methods import California, ModeledCat, Reinsurance, TargetReturn
 
@@ -59,7 +60,9 @@ class Settings:
     coverages: tuple[str, ...]
     valuation: date
     effective: date  # when the new rates start
-    years: int | Mapping[str, int] = 5  # accident years in the indication, or the number for each coverage
+    # accident years in the indication, or the number for each coverage. None is the state's rule where there is one
+    # (California's counts claims, coverage by coverage; ``run.years_for`` tells what it came to), and five years elsewhere
+    years: int | Mapping[str, int] | None = None
     term_months: int = 12  # policy length going forward
     in_effect_months: int = 12  # how long the new rates are expected to last
     loss_cap: float | None = None  # per claim (or occurrence); the excess is spread over all years
@@ -72,7 +75,8 @@ class Settings:
     )
     accepted: Mapping[str, str] | None = None  # data check -> why its errors may stand
     method: str = "loss ratio"  # loss ratio | pure premium | california
-    california: Mapping[str, California] | None = None  # the Department's figures, by coverage
+    # the Department's figures, by coverage; given what the company knows, they are worked out from what the Department published
+    california: Mapping[str, California] | Company | None = None
     modeled_cat: Mapping[str, ModeledCat] | None = None  # by coverage
     reinsurance: Mapping[str, Reinsurance] | None = None
     target_return: TargetReturn | None = None  # makes "target return" a choice for the profit provision
@@ -85,6 +89,8 @@ class Settings:
     plan_changes: bool = True  # build the proposed plan when a rating plan and book are given
 
     def __post_init__(self) -> None:
+        if isinstance(self.california, Company):
+            object.__setattr__(self, "california", self.california.figures(self.coverages))
         if self.year_begins is not None and self.year_begins not in range(1, 13):
             raise ValueError("years begin in a month from 1 to 12")
         if isinstance(self.years, Mapping) and set(self.years) != set(self.coverages):
@@ -92,7 +98,8 @@ class Settings:
         if self.trend_period is not None and (self.method != "california" or self.trend_period < 0):
             raise ValueError("a trend period is entered only for California's formula, in years")
 
-    def years_for(self, coverage: str) -> int:
+    def years_set(self, coverage: str) -> int | None:
+        """The number of years someone set, or None where the rule decides. ``run.years_for`` always has a number."""
         return self.years[coverage] if isinstance(self.years, Mapping) else self.years
 
 
@@ -183,6 +190,7 @@ DETAIL = Sources("detail", "detail")
 DEFAULT_TREND = {True: "weighted with the industry, separate ", False: "weighted with the book, separate "}
 
 
+USUAL_YEARS = 5  # in the indication, where no state's rule decides
 CALIFORNIA_CLAIMS = 3000  # claims for full credibility, not counting those closed without payment
 
 
@@ -213,7 +221,7 @@ def standard_choices(s: Settings, *, profit: float = 0.05, sources: Sources = DE
             Choice(
                 f"complement/{c}", Pick("net trend since the prior rates" if s.method == "california" else "no change")
             ),
-            Choice(f"filed change/{c}", Pick("credibility weighted")),
+            Choice(f"filed change/{c}", UNDECIDED if ca else Pick("credibility weighted")),
         ]
         if s.method == "pure premium":
             out += [

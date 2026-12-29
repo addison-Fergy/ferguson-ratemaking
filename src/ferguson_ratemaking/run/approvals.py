@@ -16,6 +16,7 @@ from .graph import content_hash
 
 SETTINGS = "settings"
 MANUAL = "rate manual check"
+TOTAL = "loss total check"
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,8 @@ def items(run: Any) -> dict[str, tuple[Any, Any]]:
     warnings = [(e.check, e.message) for e in report.exceptions if e.severity != "error"]
     if warnings:
         out["data warnings"] = (warnings, None)
+    if not any(k.partition("@")[0] == "loss_report" for k in run.reports):  # a small book net of reinsurance looks like any other
+        out[TOTAL] = ("not checked: no loss total from the financial statements was given, and losses net of reinsurance or partly missing may not show without one", None)
     if "proposed plan" in run.graph.steps:
         manual = run["rate manual check"] if "rate manual check" in run.graph.steps else None
         if manual is None or manual.status == "too few":  # nobody has shown that the manual gives today's premiums

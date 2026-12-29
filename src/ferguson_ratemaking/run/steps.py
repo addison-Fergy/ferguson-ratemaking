@@ -39,7 +39,7 @@ from .steps_experience import (
     _trend_series,
     _ultimates,
 )
-from .steps_indication import _expenses, _fees, _loads, _profit, _outside_loads, _indication, _filed, _overall
+from .steps_indication import _expenses, _fees, _loads, _years, _profit, _outside_loads, _indication, _filed, _overall
 
 
 def _factor_evidence(study: FactorStudy):
@@ -137,7 +137,7 @@ def filing_steps(
         Step(
             "data checks",
             _checks,
-            (*data, "rate_changes", *(("expenses",) if sources.expenses else ()), *(("charged_premium",) if sources.charged else ()), *(("report comparison",) if reports else ()), "extra checks", "loading exceptions", "settings.valuation", "settings.year_begins"),
+            (*data, "rate_changes", *(("expenses",) if sources.expenses else ()), *(("charged_premium",) if sources.charged else ()), *(("report comparison",) if reports else ()), "extra checks", "loading exceptions", "settings.valuation", "settings.year_begins", "settings.line"),
             "Data checks",
         ),
         Step("data accepted", _gate, ("data checks", "settings.accepted"), "Data checks"),
@@ -313,6 +313,12 @@ def filing_steps(
                 f"Expenses, {c}",
             ),
             Step(
+                f"years/{c}",
+                _years(c, s.method == "california"),
+                ("settings.years", *((f"ultimates/{c}", f"premium/{c}", "choice.full credibility claims") if s.method == "california" else ())),
+                f"Years of data, {c}",
+            ),
+            Step(
                 f"loads/{c}",
                 _loads(c, sources.fees),
                 (
@@ -320,7 +326,7 @@ def filing_steps(
                     f"premium/{c}",
                     f"on-level/{c}",
                     *((f"fees/{c}",) if sources.fees else ()),
-                    "settings.years",
+                    f"years/{c}",
                     "settings.year_begins",
                     *k("excess load", "catastrophe ratio"),
                 ),
@@ -344,7 +350,7 @@ def filing_steps(
                     f"loads/{c}",
                     f"premium trend/{c}",
                     *((f"fees/{c}",) if sources.fees else ()),
-                    "settings.years",
+                    f"years/{c}",
                     "settings.year_begins",
                     "settings.term_months",
                     "settings.in_effect_months",

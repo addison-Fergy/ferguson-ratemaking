@@ -28,7 +28,7 @@ from ..plan.book import Book
 from ..plan.model import Plan
 from ..modeling.model import RatingModel
 from . import approvals as sign_off, misses
-from .choices import DEFAULT, Choice, Pick, Selected
+from .choices import DEFAULT, UNDECIDED, Choice, Pick, Selected
 from .context import Context, note as make_note
 from .factors import FactorStudy
 from .methods import TrendTest, check_inputs, separate_tests, trend_tests
@@ -75,6 +75,7 @@ class Concern:
     points: float | None = None  # how far the other reading would move the overall change, in share of premium; None when that is not known
 
 
+FRESH = 2  # months until the Department's yields are out of date: a month's figures appear during the next
 MATERIAL = 0.02  # a trend whose other readings move the overall change by less than this does not stop the filing
 UNKNOWN = 0.10  # how far a trend could be off when the data gives no other reading: a typical miss on real filings
 
@@ -230,6 +231,10 @@ class FilingRun:
         rolling = [k for k in t.frequency if not k.startswith("separate")]
         return trend_tests(t.data, rolling, 4 if self.sources.quarterly else 1) + separate_tests(t.separate, 4 if self.sources.quarterly else 1)
 
+    def years_for(self, coverage: str) -> int:
+        """Accident years in the indication: as set, or as the state's rule gives them."""
+        return self[f"years/{coverage}"]
+
     # ---- where a person is needed ----
     @property
     def concerns(self) -> tuple[Concern, ...]:
@@ -280,10 +285,15 @@ class FilingRun:
     def _concerns(self) -> tuple[Concern, ...]:
         s = self.settings
         out, rest = [], []
+        month = min((q.yield_month for q in (s.california or {}).values() if q.yield_month), default="")
+        now = pd.to_datetime(self._clock(), errors="coerce")
+        if month and not pd.isna(now) and (late := (now.year - int(month[:4])) * 12 + now.month - int(month[5:])) > FRESH:
+            rest.append(Concern("settings", f"the Department's yields are for {pd.Timestamp(month + '-01'):%B %Y}, {late} months ago. It posts new ones every month and rejects filings on old ones; "
+                                "load its latest bondYields.xlsx"))
         for c in s.coverages:
             t, p, share = self[f"trend/{c}"], self[f"premium trend/{c}"], self.shares[c]
             # from the middle of the years used to the middle of the year the new rates cover
-            n = min(s.years_for(c), len(self[f"premium/{c}"]))
+            n = min(self.years_for(c), len(self[f"premium/{c}"]))
             years = max((pd.Timestamp(s.effective) - pd.Timestamp(s.valuation)).days / 365.25 + n / 2 + (s.in_effect_months + s.term_months) / 24, 1.0)
             moves = lambda a, b: share * abs(((1 + a) / (1 + b)) ** years - 1)
             start = t.annual if t.start is None else t.start
@@ -358,9 +368,19 @@ class FilingRun:
 
     @property
     def needs_choice(self) -> tuple[str, ...]:
-        """Judgments the engine will not make for anyone: a weak trend still on its default, or chosen without a reason."""
-        weak = dict.fromkeys(x.item for x in self.concerns if x.item in self.choices)
-        return tuple(n for n in weak if not self.choices[n].reviewed or not self.choices[n].rationale.strip())
+        """Judgments the engine will not make for anyone, still on their default or chosen without a reason: a weak trend, and the
+        change to file where the state only sets a range."""
+        names = [x.item for x in self.concerns if x.item in self.choices]
+        if self.settings.method == "california":
+            names += [f"filed change/{c}" for c in self.settings.coverages]
+        return tuple(n for n in dict.fromkeys(names) if not self.choices[n].reviewed or not self.choices[n].rationale.strip())
+
+    @property
+    def undecided(self) -> tuple[str, ...]:
+        """Coverages whose filed change nobody has decided. Their numbers are the highest the state permits, for a draft only."""
+        if self.settings.method != "california":
+            return ()
+        return tuple(c for c in self.settings.coverages if (x := self.choices[f"filed change/{c}"]).value == UNDECIDED or not x.reviewed)
 
     def trend_options(self, coverage: str) -> dict[str, tuple[float, float]]:
         """Every loss trend on offer: its annual rate, and the indicated change it would give."""
@@ -417,6 +437,12 @@ class FilingRun:
         names = [items] if isinstance(items, str) else list(items)
         unsettled = set(self.needs_choice)
         waiting = [n for n in names if n in unsettled]
+        filed = [n for n in waiting if n.startswith("filed change/")]
+        if filed:
+            raise ValueError(
+                f"{', '.join(filed)}: the state sets a lowest and a highest change, and which to file is the company's decision. "
+                "Choose it with a reason first: a number, or Pick('highest permitted')"
+            )
         if waiting:
             why = next(x.message for x in self.concerns if x.item == waiting[0])
             raise ValueError(

@@ -78,7 +78,8 @@ class California:
     """What the California formula takes from the Department and the company, for one coverage.
 
     The Department publishes and updates the efficiency standard, leverage
-    factor, reserve ratios and returns, so none has a default.
+    factor, reserve ratios and returns, so none has a default. ``department.Company``
+    works them out from its published figures.
     """
 
     prior_effective: date  # when the current rates took effect
@@ -93,6 +94,8 @@ class California:
     max_rate_of_return: float
     min_rate_of_return: float
     ancillary_income: float = 0.0  # to projected premium
+    source: str = ""  # the edition of the Department's figures; blank when they were entered
+    yield_month: str = ""  # "2026-07", the month of its yields
 
     def range(self, losses_and_dcce: float) -> ca.PermittedRange:
         """The band for losses per dollar of projected premium."""

@@ -8,16 +8,16 @@ from typing import Any, Mapping, Sequence
 import pandas as pd
 
 from ..credibility import credibility_weighted, square_root_credibility
-from ..california import trend_period
+from ..california import trend_period, years_needed
 from ..data.aggregate import premium_by_period, year_lag, year_of, year_start
 from ..data import summary as totals
 from ..indication import ExperienceYear, loss_ratio_indicated_change, loss_ratio_indication
 from ..timeutil import year_fraction
 from ..trend import average_accident_date_future, average_written_date_future, trend_factor
-from .choices import Decided, decide
+from .choices import UNDECIDED, Decided, decide
 from .methods import california, pure_premium
 from .results import CoverageIndication, Expenses
-from .settings import DETAIL, ExpenseRule, Sources
+from .settings import DETAIL, USUAL_YEARS, ExpenseRule, Sources
 from .growth import is_quarterly
 from .steps_experience import _for, _past_terms, term_mix
 
@@ -206,7 +206,7 @@ def _loads(c: str, fees: bool = False):
         prem, level = g[f"premium/{c}"].earned_premium, g[f"on-level/{c}"].value
         fee = g[f"fees/{c}"] if fees else {}
         on = pd.Series({y: float(p) * level.get(y, 1.0) + fee.get(y, 0.0) for y, p in prem.items()})
-        n = _count_of_years(g, c)
+        n = g[f"years/{c}"]
         # a year with premium and no claims counts as one of the years
         below = below.reindex(below.index.union(prem.index[prem > 0]), fill_value=0.0)
 
@@ -225,9 +225,21 @@ def _loads(c: str, fees: bool = False):
     return step
 
 
-def _count_of_years(g: Mapping[str, Any], c: str) -> int:
-    n = g["settings.years"]
-    return n[c] if isinstance(n, Mapping) else n
+def _years(c: str, california: bool = False):
+    """How many of the latest years the indication uses: as set, or by the state's rule on credibility."""
+
+    def step(g: Mapping[str, Any]) -> int:
+        n = g["settings.years"]
+        n = n[c] if isinstance(n, Mapping) else n
+        if n is not None:
+            return int(n)
+        if not california:
+            return USUAL_YEARS
+        prem = g[f"premium/{c}"].earned_premium
+        claims = [u.claims for u in sorted(g[f"ultimates/{c}"], key=lambda u: u.year) if u.year in prem.index and prem[u.year] > 0]
+        return years_needed(claims, float(g["choice.full credibility claims"])) if claims else USUAL_YEARS
+
+    return step
 
 
 def _profit(g: Mapping[str, Any]) -> Decided:
@@ -263,7 +275,7 @@ def _indication(c: str, method: str = "loss ratio", fees: bool = False, detail: 
         trend, ptrend = g[f"trend/{c}"].annual, g[f"premium trend/{c}"].annual
         prem, level, exp = g[f"premium/{c}"], g[f"on-level/{c}"].value, g[f"expenses/{c}"]
         ult = {u.year: u for u in g[f"ultimates/{c}"]}
-        years = [y for y in sorted(ult) if y in prem.index and prem.earned_premium[y] > 0][-_count_of_years(g, c) :]
+        years = [y for y in sorted(ult) if y in prem.index and prem.earned_premium[y] > 0][-g[f"years/{c}"] :]
         middle = 0.5 - year_lag(g["settings.year_begins"])  # of a year, from January 1 of the year it is named for
         # how long losses and premium grow, from a year of experience to the new rates
         grow_loss = lambda y: max(to_loss - (y + middle), 0.0)
@@ -378,6 +390,8 @@ def _filed(c: str):
         options = {"credibility weighted": i.credibility_weighted_change, "indicated": i.indicated_change, "none": 0.0}
         if i.permitted is not None:
             options |= {"highest permitted": i.permitted.maximum, "lowest permitted": i.permitted.minimum}
+            if g[f"choice.filed change/{c}"] == UNDECIDED:
+                return Decided(i.permitted.maximum, UNDECIDED.label, options)
         return decide(g[f"choice.filed change/{c}"], options)
 
     return step
