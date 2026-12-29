@@ -23,6 +23,7 @@ import pandas as pd
 
 from .california import factor_order_violations, factor_weight_by_level, good_driver_relativities
 from .credibility import square_root_credibility
+from .plan.expressions import Look
 from .plan.model import Plan
 from .plan.tables import Table
 from .rounding import maybe_round
@@ -75,7 +76,7 @@ def factors_from_plan(plan: Plan, kinds: Mapping[str, str], coverages: Sequence[
             if t is None:
                 continue
             keys = [k for k in t.keys if k.name != "coverage"]
-            if len(keys) != 1 or keys[0].kind != "exact":
+            if len(keys) != 1 or keys[0].kind not in ("exact", "range"):
                 raise ValueError(f"table '{t.name}' does not list one category to a row; combine its columns into one first")
             levels = {cells[-1] if len(cells) == 1 else next(x for x, k in zip(cells, t.keys) if k.name != "coverage"): float(v)
                       for cells, v in t.rows if len(t.keys) == 1 or cells[next(i for i, k in enumerate(t.keys) if k.name == "coverage")] == c}
@@ -500,8 +501,13 @@ class ClassPlan:
         return out
 
     def new_plan(self, plan: Plan) -> Plan:
-        """The rating plan with the selected factors. New bands replace the rows of the band tables; their ZIP codes are in ``bandings``."""
-        banded = {b.factor for b in self.bandings}
+        """The rating plan with the selected factors.
+
+        New bands replace the rows of the band tables. A new table gives each
+        ZIP code's band, and the band tables read it, so the plan needs the ZIP
+        code of a risk and not a band worked out before.
+        """
+        banded = {b.factor: b for b in self.bandings}
         for f in self.factors:
             for c, name in f.tables.items():
                 t: Table = plan.table(name)
@@ -511,7 +517,13 @@ class ClassPlan:
                 level = lambda cells: str(next(x for i, x in enumerate(cells) if i != at))
                 if f.name in banded:
                     rows = [(((k,) if at is None else (c, k) if at == 0 else (k, c)), v) for k, v in chosen.items()]
-                    t = replace(t, rows=(*(r for r in t.rows if not mine(r[0])), *rows))
+                    kept = tuple(r for r in t.rows if not mine(r[0]))
+                    if any(cells[at] not in f.tables for cells, _ in kept if at is not None):
+                        raise ValueError(f"table '{t.name}' has coverages the class plan leaves out, and their rows would lose their bands")
+                    b, where = banded[f.name], f"{f.name} by ZIP code"
+                    if all(x.name != where for x in plan.tables):
+                        plan = replace(plan, tables=(*plan.tables, Table.of(where, b.rule.zip, dict(sorted(b.assignment.items())))))
+                    t = replace(t, keys=tuple(k if i == at else replace(k, source=Look(where)) for i, k in enumerate(t.keys)), rows=(*kept, *rows))
                 else:
                     t = t.map_values(lambda cells, v: chosen[level(cells)] if mine(cells) else v)
                 plan = plan.with_table(t)

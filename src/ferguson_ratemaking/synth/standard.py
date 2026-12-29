@@ -9,7 +9,8 @@ from ..data.schema import ColumnMapping, Loaded, load, melt_coverages
 from .lifecycle import _exposure_sign
 
 
-def policy_transactions(transactions: pd.DataFrame, coverages: Sequence[str]) -> Loaded:
+def policy_transactions(transactions: pd.DataFrame, coverages: Sequence[str], keep: Sequence[str] = ()) -> Loaded:
+    """``keep`` carries rating columns along, for a class plan."""
     raw = transactions.copy()
     days = (pd.to_datetime(raw.exp_date) - pd.to_datetime(raw.eff_date)).dt.days
     car_years = days / 365.0 * _exposure_sign(raw)
@@ -19,7 +20,7 @@ def policy_transactions(transactions: pd.DataFrame, coverages: Sequence[str]) ->
     return load(long, ColumnMapping("policy_transactions", dict(
         transaction_id="txn_id", policy_id="policy_id", risk_id="vehicle_id", coverage="coverage", transaction_type="txn_type",
         booked_date="txn_date", effective_date="eff_date", expiration_date="exp_date", term_effective_date="term_start",
-        written_premium="written_premium", written_exposure="written_exposure", territory="frequency_band")))
+        written_premium="written_premium", written_exposure="written_exposure", territory="frequency_band"), keep=tuple(keep)))
 
 
 def claims(register: pd.DataFrame) -> Loaded:
