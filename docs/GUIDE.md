@@ -74,6 +74,9 @@ package(run)                                  # the draft exhibits
 | change what goes in a state form, or take a new edition of one | the form's file in `forms/`: its questions, cells and the labels it expects |
 | change the memorandum or a class plan write-up | `documents/ca_memorandum.py`, `documents/ca_classplan.py` |
 | change the class plan analysis, bands or weights | `classplan.py` |
+| change how raw policies and claims become the class plan table | `data/class_experience.py` |
+| change class plan Exhibits 9 and 10 | `exhibits/classplan_manual.py` |
+| follow a new edition of the class plan application | `forms/ca_class_plan.py` (cells and boxes), `forms/old_excel.py` (the .xls file itself) |
 | add a state rule or document list | `exhibits/state_requirements.json`, `exhibits/package_lists.json` |
 
 `textbook` holds simple versions kept for printed examples. Do not build on them.

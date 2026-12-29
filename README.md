@@ -48,7 +48,10 @@ Install with `pip install -e ".[documents]"`. PDF output and the checks against 
 | `documents.ca_memorandum`, `documents.writeup` | write-ups as data. A sentence names a fact and the engine fills in the number, so a rewrite by a person or a model cannot invent one. What nobody has supplied shows as a yellow gap |
 | `documents.excel` | exhibits with working formulas, each written only when it gives the engine's number |
 | `classplan`, `exhibits.classplan` | class plans: the sequential analysis, frequency and severity bands from ZIP code data, factor weights with the order the regulations set and tempering or pumping, and the base rate offset |
-| `documents.ca_classplan` | `prepare_class_plan(plan, answers)`: Exhibits 4 to 8, the Explanatory Memorandum, Data Availability and what is missing |
+| `data.class_experience` | `build_experience(policies, claims, claim_transactions, columns, as_of)`: the class plan table from raw records. Exposure and claims by rating category in effect on the day, with losses trended, capped at the minimum limits, developed and freed of deductibles and symbols; claims without cover and exposure that does not tie are findings |
+| `exhibits.classplan_manual` | class plan Exhibits 9 and 10: from each relativity and base rate to the printed manual, and the state's sample risks priced step by step, with a check that the good driver discount comes last |
+| `documents.ca_classplan` | `prepare_class_plan(plan, answers, experience=, current=, book=, examples=, blank=)`: Exhibits 4 to 10, the Explanatory Memorandum, Data Availability, the application (pages CP-1 to CP-10) and what is missing |
+| `forms.ca_class_plan`, `forms.old_excel` | the class plan application, filled in inside the Department's own .xls file: cells and check boxes only, which `altered()` checks |
 | `objections` | California's objection letters, from 34 public personal auto filings: a bank of the questions asked, how often, with real examples; the state's own comparisons of Exhibits 5, 7 and 8, on a run or a filled template, before the filing goes in; a ranked list of objections to expect, with the judgments that have no reason recorded; and a draft reply that restates each question, gives the run's numbers and recorded reasons, and marks every gap for a person | beyond |
 
 ### Rating plans and rating models

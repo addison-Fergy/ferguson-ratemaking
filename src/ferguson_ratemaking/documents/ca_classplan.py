@@ -1,4 +1,4 @@
-"""A California class plan as a folder: Exhibits 4 to 8, and the write-ups for Exhibits 1 and 3.
+"""A California class plan as a folder: Exhibits 4 to 10, the write-ups for Exhibits 1 and 3, and the application.
 
 The instructions ask Exhibit 1, the Explanatory Memorandum, for the purpose of
 the filing and a summary of the changes, and Exhibit 3, Data Availability, for
@@ -9,18 +9,24 @@ as a gap and in the list of missing items.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any, Mapping
 
-from ..classplan import FREQUENCY, MANDATORY, ClassPlan
-from ..exhibits.classplan import class_plan_exhibits
+from ..classplan import FREQUENCY, MANDATORY, SEVERITY, ClassPlan
+from ..data.class_experience import OPEN, ClassExperience
+from ..exhibits.classplan import class_plan_exhibits, relativities_exhibit
+from ..exhibits.classplan_manual import Example, RateDevelopment, RatingLogic, develop_manual, rating_logic
 from ..exhibits.consistency import ConsistencyReport, check_consistency
 from ..exhibits.sheet import Column, Exhibit, exhibit
+from ..forms import ca_class_plan
 from ..forms.questions import Missing
+from ..plan.book import Book
+from ..plan.model import Plan
 from . import excel, word
-from .california import merge, missing_exhibit
+from .california import merge, missing_exhibit, notes_exhibit
 from .writeup import Drafting, Gap, Writeup
 
 SOURCES = {  # the choices on page CP-6
@@ -48,15 +54,17 @@ OTHER_DATA = {  # asked only when the insurer's own data were not enough
     "collection plan": ("The plan and dates for collecting the missing data", "carrier", "the insurer's data team"),
 }
 CARRIER_EXHIBITS = {
-    "class plan application": ("The class plan application, pages CP-1 to CP-10, signed", "carrier", "insurance.ca.gov; the weights for page CP-8 are in Exhibit 7"),
+    "class plan application": ("The Department's blank class plan application, to be filled in", "us", "insurance.ca.gov"),
     "class plan exhibit 2": ("Exhibit 2: rate, class plan and symbol filings of the last three years", "carrier", "the insurer's filing records"),
-    "class plan exhibit 9": ("Exhibit 9: how the rate manual was developed from the relativities and base rates", "us", "the engine's base rate and rate page exhibits"),
-    "class plan exhibit 10": ("Exhibit 10: the four rating profiles of page CP-9, worked step by step", "us", "the engine's rating samples, once the profiles are entered"),
+    "class plan exhibit 9": ("Exhibit 9: how the rate manual was developed from the relativities and base rates", "engine", "the current rating plan and the policies in force"),
+    "class plan exhibit 10": ("Exhibit 10: the four rating profiles of page CP-9, worked step by step", "engine", "the current rating plan and the policies in force"),
     "class plan exhibit 11": ("Exhibit 11: good driver discount guidelines", "carrier", "the insurer's rule manual"),
     "class plan exhibit 12": ("Exhibit 12: the rate manual", "carrier", "the insurer's manual"),
     "class plan exhibit 13": ("Exhibit 13: underwriting guidelines", "carrier", "the insurer's underwriting manual"),
     "class plan exhibit 14": ("Exhibit 14: symbols and vehicle series", "carrier", "the insurer's manual or its symbol vendor"),
 }
+APPLICATION = {q.id for q in (*ca_class_plan.QUESTIONS, *ca_class_plan.CHOICES)}
+SAME_DATA = "the same data used to perform the sequential analysis"
 _LOWER = lambda s: s[:1].lower() + s[1:]
 
 
@@ -164,7 +172,7 @@ def data_availability(plan: ClassPlan, answers: Mapping[str, Any] | None = None,
 def _known(answers: Mapping[str, Any], source: str) -> None:
     if source not in SOURCES:
         raise ValueError(f"unknown data source '{source}'; page CP-6 offers {', '.join(SOURCES)}")
-    odd = sorted(set(answers) - set(ANSWERS) - set(OTHER_DATA) - {"band review"})
+    odd = sorted(set(answers) - set(ANSWERS) - set(OTHER_DATA) - APPLICATION - {"band review"})
     if odd:
         raise KeyError(f"the class plan has no place for {', '.join(odd)}")
 
@@ -181,13 +189,17 @@ class ClassPlanFiling:
     plan: ClassPlan
     memorandum: Writeup  # Exhibit 1
     availability: Writeup  # Exhibit 3
-    exhibits: tuple[Exhibit, ...]  # Exhibits 4 to 8
+    exhibits: tuple[Exhibit, ...]  # Exhibits 4 to 10
     missing: tuple[Missing, ...]
     header: str
+    application: ca_class_plan.Application | None = None
+    development: RateDevelopment | None = None  # Exhibit 9, with the proposed rating plan
+    logic: RatingLogic | None = None  # Exhibit 10
+    notes: tuple[str, ...] = ()  # what to look at before the filing goes out
 
     def check(self) -> ConsistencyReport:
         """Every number in the write-ups and exhibits against the analysis."""
-        return check_consistency([*self.exhibits, self.memorandum.statements, self.availability.statements], facts(self.plan))
+        return check_consistency([*self.exhibits, self.memorandum.statements, self.availability.statements], facts(self.plan) | dict(self.development.facts if self.development else {}) | dict(self.logic.facts if self.logic else {}))
 
     def missing_exhibit(self) -> Exhibit:
         return missing_exhibit(self.missing)
@@ -195,33 +207,68 @@ class ClassPlanFiling:
     def write(self, folder: str | Path, *, pdfs: bool = False) -> tuple[Path, ...]:
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
-        out = [excel.write(folder / "0 What is still missing.xlsx", [self.missing_exhibit()], title="What is still missing", header=self.header, contents=False),
+        out = [excel.write(folder / "0 What is still missing.xlsx", [self.missing_exhibit(), *([notes_exhibit({"Class plan": self.notes})] if self.notes else [])], title="What is still missing", header=self.header, contents=False),
                word.write(folder / "Exhibit 1 Explanatory Memorandum.docx", self.memorandum), word.write(folder / "Exhibit 3 Data Availability.docx", self.availability)]
-        titles = {4: "Sequential Analysis", 5: "Frequency and Severity Bands", 6: "Relativities for Each Rating Factor", 7: "Factor Weights", 8: "Revenue Neutral"}
+        titles = {4: "Sequential Analysis", 5: "Frequency and Severity Bands", 6: "Relativities for Each Rating Factor", 7: "Factor Weights", 8: "Revenue Neutral", 9: "Development of Rate Manual", 10: "Rating Logic"}
+        if self.application:
+            out.insert(1, self.application.save(folder / "Class Plan Application.xls"))
         for n, title in titles.items():
-            mine = [e for e in self.exhibits if e.id.startswith(f"Class plan exhibit {n}")]
+            mine = [e for e in self.exhibits if re.match(rf"Class plan exhibit {n}\b", e.id)]
             if mine:
                 out.append(excel.write(folder / f"Exhibit {n} {title}.xlsx", mine, title=f"Exhibit {n}: {title}", header=self.header))
-        if pdfs:
-            out += [word.pdf(p) for p in out if not p.name.startswith("0 ")]
+        if pdfs:  # the application is made into a PDF in Excel, where its check boxes print as they should
+            out += [word.pdf(p) for p in out if not p.name.startswith("0 ") and p.suffix != ".xls"]
         return tuple(out)
 
 
 def prepare_class_plan(plan: ClassPlan, answers: Mapping[str, Any] | None = None, *, names: Mapping[str, str] | None = None, effective: date | None = None, source: str = "own", method: str = "loss residual",
-                       removed: Mapping[str, str] | None = None, changes: Mapping[str, float] | None = None, weight_source: str = "the same data used to perform the sequential analysis", weight_exposures: Mapping | None = None) -> ClassPlanFiling:
-    """Exhibits, write-ups and what is still missing. ``answers`` takes the ids of ``ANSWERS`` and ``OTHER_DATA``.
+                       removed: Mapping[str, str] | None = None, changes: Mapping[str, float] | None = None, weight_source: str = SAME_DATA, weight_exposures: Mapping | None = None,
+                       experience: ClassExperience | None = None, current: Plan | None = None, book: Book | None = None, examples: Mapping[int, Example] | None = None, term_months: int | None = None, good_driver: str = "good driver",
+                       blank: str | Path | None = None, weights_from: str = "", kind: str = "revision", form_coverages: Mapping[str, str] | None = None) -> ClassPlanFiling:
+    """Exhibits, write-ups, the application and what is still missing.
 
-    ``changes`` and ``weight_exposures`` are those given to ``analyze``.
+    ``answers`` takes the ids of ``ANSWERS``, ``OTHER_DATA`` and the questions
+    of ``forms.ca_class_plan``. ``changes`` and ``weight_exposures`` are those
+    given to ``analyze``. ``experience`` describes the data for Exhibit 1.
+    ``current``, the rating plan, and ``book``, the policies in force, give
+    Exhibit 9. With them, ``examples`` of page CP-9 as the carrier rates them
+    give Exhibit 10. ``blank`` is the Department's application, to be filled in.
     """
-    a = dict(answers or {})
+    a = {**(experience.answers(names) if experience else {}), **(answers or {})}
+    if (current is None) != (book is None):
+        raise ValueError("Exhibits 9 and 10 need both the current rating plan and the policies in force")
+    if examples and current is None:
+        raise ValueError("the examples of page CP-9 need the current rating plan and the policies in force")
     memo = explanatory_memorandum(plan, a, names=names, effective=effective, source=source, method=method, removed=removed)
     other = data_availability(plan, a, names=names, effective=effective, source=source)
     exhibits = class_plan_exhibits(plan, method=method, names=names, weight_source=weight_source, weight_exposures=weight_exposures, changes=changes)
-    missing = [Missing("Class plan checklist", *what, f"checklist/{k}") for k, what in CARRIER_EXHIBITS.items()]
+    if not plan.bandings:  # page CP-7 asks for the bands' factors in Exhibit 5 even when no ZIP code moves
+        exhibits = (*exhibits, *(replace(e, id=f"Class plan exhibit 5, {f.name}", title=e.title.replace("Exhibit 6", "Exhibit 5"), footnotes=(*e.footnotes, "the ZIP codes of each band are those of the approved class plan"))
+                                 for f in plan.factors if f.kind in (FREQUENCY, SEVERITY) for e in [relativities_exhibit(plan, f.name, names)]))
+    development = logic = application = None
+    have, more, notes = set(), [], []
+    if current is not None and book is not None:
+        development = develop_manual(plan, current, book, changes, names=names)
+        logic = rating_logic(current, development.proposed, examples, term_months=term_months, good_driver=good_driver, names=names)
+        exhibits = (*exhibits, *development.exhibits, *logic.exhibits)
+        have |= {"class plan exhibit 9", "class plan exhibit 10"}
+        more += logic.missing
+        notes += [f"Exhibit 10: {p}" for p in logic.problems]
+    if blank is not None:
+        if not weights_from:
+            weights_from = "analysis" if weight_source == SAME_DATA else "department file" if "10,000" in weight_source else "own vehicles"
+        application = ca_class_plan.fill(blank, plan, {k: v for k, v in a.items() if k in APPLICATION}, development=development, logic=logic, book=book, source=source, method=method, weights_from=weights_from, kind=kind, coverages=form_coverages)
+        have.add("class plan application")
+        more += application.missing
+        notes += application.notes
+    if experience:
+        more += [Missing("Class plan data", f"{OPEN[k].capitalize()}, for {_join([(names or {}).get(c, c) for c in cs])}", "us", "the adjustments given to build_experience", f"data adjustment/{k}") for k, cs in experience.open.items()]
+        notes += [f"class plan data: {f.message}" for f in experience.findings]
+    missing = [Missing("Class plan checklist", *what, f"checklist/{k}") for k, what in CARRIER_EXHIBITS.items() if k not in have]
     if source == "adopted":
         missing.append(Missing("Class plan checklist", "Exhibit 15: a copy of the adopted plan's sequential analysis", "carrier", "the other insurer's approved filing", "checklist/class plan exhibit 15"))
     header = f"{a.get('company') or '[insurer]'}, private passenger automobile class plan" + (f", effective {effective:%B %-d, %Y}" if effective else "")
-    return ClassPlanFiling(plan, memo, other, exhibits, merge([*missing, *memo.missing, *other.missing]), header)
+    return ClassPlanFiling(plan, memo, other, exhibits, merge([*missing, *more, *memo.missing, *other.missing]), header, application, development, logic, tuple(notes))
 
 
 __all__ = ["ANSWERS", "ClassPlanFiling", "OTHER_DATA", "SOURCES", "data_availability", "explanatory_memorandum", "facts", "prepare_class_plan"]
